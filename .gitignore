@@ -1,0 +1,29 @@
+# Backups & temporary artifacts
+*.bak
+*.bak.*
+*.tmp
+*.orig
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+oauth_creds.json
+google_accounts.json
+
+# Databases, dumps, & logs
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.jsonl
+*.log
+
+# Python & IDE caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
