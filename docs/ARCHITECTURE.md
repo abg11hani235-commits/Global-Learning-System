@@ -6,7 +6,7 @@ The **Global Learning System** uses a **3-Layer Progressive-Disclosure Memory Mo
 
 | Layer | Packaged Location | Loaded When | Purpose |
 |---|---|---|---|
-| **Layer 1: Always-On Invariants** | `plugins/continuous-learning/rules/AGENTS.md` & `plugins/engineering-guardrails/rules/AGENTS.md` | Session startup (`<user_rules>`) | Compact rules (`< 4 KB` combined) enforcing approval-gated learning, Windows/security/ML invariants, and **Policy D** selective retrieval. |
+| **Layer 1: Always-On Invariants** | `plugins/continuous-learning/rules/AGENTS.md` & `plugins/engineering-guardrails/rules/AGENTS.md` | Session startup (`<user_rules>`) | Compact rules (`4,334 B` / `~4.3 KB` combined) enforcing approval-gated learning, Windows/security/ML invariants, and **Policy D** selective retrieval. |
 | **Layer 2A: Selective Routing Index** | `plugins/continuous-learning/skills/continuous-learning/references/learning_index.md` | Task start (on specialized engineering tasks) | Maps domain keywords to `L-001`–`L-006` and `REF-001`, keeping budget-evicted skills discoverable. |
 | **Layer 2B: Specialized Skills** | `plugins/continuous-learning/skills/continuous-learning/SKILL.md` & `skills/*/SKILL.md` | On-demand via `read_file` | Focused `~2.5–3.1 KB` domain checklists loaded *only* when matched. |
 | **Layer 2C: Audit History** | `.../references/learning_history.md` | During approved learning updates | Append-only 8-column log of approved lessons. |

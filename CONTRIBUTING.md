@@ -10,7 +10,7 @@ Before opening a pull request or sharing a new skill, template, or prompt:
 
 ## 2. Schema & Size Requirements
 - **Skills (`SKILL.md`):** Must contain valid YAML frontmatter (`name` matching folder name, non-empty `description`) and avoid duplicating generic instructions.
-- **Rules (`AGENTS.md`):** Must stay well below `24,000` bytes per file (`< 4 KB` recommended for global rules to protect the `20,000`-token rules budget).
+- **Rules (`AGENTS.md`):** Must stay below `24,000` bytes per file (`< 12,000` bytes combined warn threshold in `validate_package.py`; keep global plugin rules compact near `~4–5 KB` combined to protect startup context budgets).
 - **Learning History:** Follow the 8-column schema (`Lesson ID | Date | Category | Problem | Root cause | Verified solution | Related Skill | Approval status`) and escape literal `|` inside cells.
 - **Manifest:** Register every new file in [MANIFEST.md](./MANIFEST.md).
 

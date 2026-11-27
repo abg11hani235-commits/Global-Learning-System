@@ -14,3 +14,21 @@ This summary consolidates empirical findings from sanitized evaluation logs with
 | **6. Top-Level IDE Chat & Multi-Workspace Switching** | IDE UI / Multiple Open Workspaces | `0` runs | **`UNTESTED`** | Cannot be claimed from subagent runs |
 
 See [policy-d-ablation-metrics.md](../experiments/benchmarks/policy-d-ablation-metrics.md) and [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) for detailed breakdowns.
+
+## Phase 3.1 Tooling & Security Verification
+
+| Suite / Check | Classification | Coverage & Result | Honest Scope Notes |
+|---|---|---|---|
+| **Package Validator (`scripts/validate_package.py`)** | **`TESTED`** | `V-01`–`V-13` read-only checks on `58` manifest files | Rejects symlinks/junctions/reparse points, `file://`, root escapes, personal paths, backups, credentials |
+| **Validator Unit Suite (`scripts/test_validate_package.py`)** | **`TESTED`** | `31` focused unit tests (`exit=0`) | Covers inline/image/reference links, URL-encoded/spaced paths, nested parens, escapes, tilde fences, duplicate anchors, HTML warnings, local-drive leak check, read-only parity |
+| **Windows Installer Security Suite (`scripts/test_installer.ps1`)** | **`TESTED`** | `16` isolated temp tests (`9` path/reparse/quote + `7` failure-injection/rollback) | All executed inside `$env:TEMP`; never touches live `<GEMINI_CONFIG>` |
+| **POSIX Installer (`scripts/install.sh`, Phase 3.1 Baseline)** | **`UNTESTED`** *(Static `V-12` only at Phase 3.1)* | Passed static safety checks (`V-12`) | Historical Phase 3.1 state; superseded for Linux by Phases 4.6–4.7 below |
+
+## Phase 4.6–4.7 Cross-Platform Installer Verification (2026-11-26)
+
+| Platform / Component | Classification | Coverage & Result | Honest Scope Notes |
+|---|---|---|---|
+| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`)** | `23 / 23` in `scripts/test_installer.ps1` (`exit=0`) + `32 / 32` validator unit tests | Executed on Windows 11 Pro (`PS 5.1`, `$env:TEMP`); never touches `<GEMINI_CONFIG>` |
+| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`)** | `30 / 30` in `scripts/test_installer.sh` (`exit=0`) + `bash -n` (`exit=0`) | Executed in WSL2 `Ubuntu 26.04.1 LTS` (`/tmp` disposable dirs) |
+| **macOS (`scripts/install.sh`)** | **Runtime `UNTESTED`** | `0` runtime runs (`UNTESTED`) | No macOS host/VM available; BSD utilities unverified at runtime |
+| **macOS Bash 3.2 Compatibility** | **Static Review Only (`UNTESTED` at runtime)** | Static audit (`POSIX-03`, `POSIX-05`, `P461-02`) | Requires real macOS Bash `3.2.57` execution before claiming runtime support |

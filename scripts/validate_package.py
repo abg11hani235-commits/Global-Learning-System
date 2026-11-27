@@ -44,6 +44,7 @@ BANNED_PATH_OR_PII_PATTERNS: Tuple[Tuple[str, re.Pattern[str]], ...] = (
     ("Windows user profile path", re.compile(r"[A-Za-z]:[/\\]Users[/\\]", re.IGNORECASE)),
     ("macOS user home path", re.compile(r"/Users/[A-Za-z0-9._-]+/")),
     ("Linux user home path", re.compile(r"/home/[A-Za-z0-9._-]+/")),
+    ("Local workspace drive path", re.compile(r"E" + r":[/\\]AOU(?:[/\\]|$)", re.IGNORECASE)),
     ("Localhost DB/service port", re.compile(r"\blocalhost:\d{4,5}\b", re.IGNORECASE)),
 )
 
@@ -62,6 +63,7 @@ PROHIBITED_FILENAME_PATTERNS: Tuple[re.Pattern[str], ...] = (
 )
 
 TEXT_EXTENSIONS = {".md", ".json", ".py", ".ps1", ".sh", ".txt", ".yml", ".yaml"}
+FENCE_OPEN_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 
 
 @dataclass
@@ -150,6 +152,72 @@ def safe_walk_repo(root: Path, report: ValidationReport) -> List[Path]:
     return sorted(collected, key=lambda p: p.relative_to(root).as_posix())
 
 
+def iter_non_fenced_lines(text: str) -> List[Tuple[int, str]]:
+    """Yield (1-based line_no, raw_line) outside backtick or tilde fenced blocks."""
+    out: List[Tuple[int, str]] = []
+    fence_char: Optional[str] = None
+    fence_len = 0
+    for idx, line in enumerate(text.splitlines(), start=1):
+        if fence_char is None:
+            m = FENCE_OPEN_RE.match(line)
+            if m:
+                marker = m.group(1)
+                fence_char = marker[0]
+                fence_len = len(marker)
+                continue
+            out.append((idx, line))
+        else:
+            close_re = re.compile(rf"^\s{{0,3}}{re.escape(fence_char)}{{{fence_len},}}\s*$")
+            if close_re.match(line):
+                fence_char = None
+                fence_len = 0
+    return out
+
+
+def mask_inline_code_and_escapes(line: str) -> str:
+    """Mask multi-backtick inline code spans and backslash-escaped chars with spaces."""
+    n = len(line)
+    chars = list(line)
+    i = 0
+    while i < n:
+        if chars[i] == "\\":
+            if i + 1 < n:
+                chars[i] = " "
+                chars[i + 1] = " "
+                i += 2
+                continue
+            i += 1
+            continue
+        if chars[i] == "`":
+            tick_start = i
+            tick_len = 0
+            while i < n and chars[i] == "`":
+                tick_len += 1
+                i += 1
+            # Find matching closing backtick run of exact length
+            j = i
+            matched_end = -1
+            while j < n:
+                if chars[j] == "`":
+                    run_start = j
+                    run_len = 0
+                    while j < n and chars[j] == "`":
+                        run_len += 1
+                        j += 1
+                    if run_len == tick_len:
+                        matched_end = j
+                        break
+                else:
+                    j += 1
+            if matched_end != -1:
+                for k in range(tick_start, matched_end):
+                    chars[k] = " "
+                i = matched_end
+            continue
+        i += 1
+    return "".join(chars)
+
+
 def parse_manifest_paths(manifest_path: Path, report: ValidationReport) -> List[str]:
     """Extract bulleted backtick file paths from MANIFEST.md."""
     paths: List[str] = []
@@ -160,16 +228,24 @@ def parse_manifest_paths(manifest_path: Path, report: ValidationReport) -> List[
         report.add("ERROR", "V-01", "MANIFEST.md", f"Cannot read MANIFEST.md: {exc}")
         return paths
 
-    in_code = False
-    for line in text.splitlines():
-        if line.strip().startswith("```"):
-            in_code = not in_code
-            continue
-        if in_code:
-            continue
+    for _, line in iter_non_fenced_lines(text):
         m = re.match(r"^\s*-\s+`([^`]+)`\s*$", line)
         if m:
-            rel = m.group(1).strip().replace("\\", "/")
+            raw_entry = m.group(1).strip()
+            if (
+                not raw_entry
+                or "\\" in raw_entry
+                or raw_entry.startswith("/")
+                or re.match(r"^[A-Za-z]:", raw_entry)
+                or "//" in raw_entry
+            ):
+                report.add("ERROR", "V-01", "MANIFEST.md", f"Unsafe or non-canonical manifest path: {raw_entry}")
+                continue
+            parts = raw_entry.split("/")
+            if any(seg in ("", ".", "..") for seg in parts):
+                report.add("ERROR", "V-01", "MANIFEST.md", f"Unsafe or non-canonical manifest path: {raw_entry}")
+                continue
+            rel = raw_entry
             if rel in seen:
                 report.add("ERROR", "V-01", "MANIFEST.md", f"Duplicate manifest entry: {rel}")
             else:
@@ -235,32 +311,129 @@ def github_slug(heading_text: str, counts: Dict[str, int]) -> str:
 def extract_heading_anchors(text: str) -> Set[str]:
     anchors: Set[str] = set()
     counts: Dict[str, int] = {}
-    in_fence = False
-    for line in text.splitlines():
-        if line.strip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
+    for _, line in iter_non_fenced_lines(text):
         m = re.match(r"^#{1,6}\s+(.+?)\s*$", line)
         if m:
             anchors.add(github_slug(m.group(1), counts))
     return anchors
 
 
-def strip_code_spans_and_fences(text: str) -> List[Tuple[int, str]]:
-    """Return (1-based line_num, line_with_code_masked) outside fenced blocks."""
-    out: List[Tuple[int, str]] = []
-    in_fence = False
-    for idx, line in enumerate(text.splitlines(), start=1):
-        if line.strip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        masked = re.sub(r"`[^`]*`", lambda m: " " * len(m.group(0)), line)
-        out.append((idx, masked))
-    return out
+def scan_line_links(
+    line: str,
+) -> Tuple[List[str], List[str], List[str], List[str]]:
+    """Scan a single masked Markdown line for links without breaking on nested parens.
+
+    Returns (inline_dests, ref_keys, malformed_errors, unsupported_warnings).
+    """
+    inline_dests: List[str] = []
+    ref_keys: List[str] = []
+    malformed: List[str] = []
+    unsupported: List[str] = []
+
+    n = len(line)
+    i = 0
+    while i < n:
+        ch = line[i]
+        if ch == "<":
+            close_gt = line.find(">", i + 1)
+            if close_gt != -1:
+                inner = line[i + 1 : close_gt].strip()
+                if inner.lower().startswith("file://"):
+                    inline_dests.append(inner)
+                elif re.match(r"^(?:a|img)\b", inner, re.IGNORECASE) and re.search(r"\b(?:href|src)\s*=", inner, re.IGNORECASE):
+                    unsupported.append(f"Unsupported HTML link/image tag: <{inner[:40]}...>")
+                elif re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", inner):
+                    inline_dests.append(inner)
+                i = close_gt + 1
+                continue
+
+        is_img = ch == "!" and i + 1 < n and line[i + 1] == "["
+        if ch == "[" or is_img:
+            label_start = i + (2 if is_img else 1)
+            # Parse balanced [...] label
+            j = label_start
+            depth = 1
+            while j < n and depth > 0:
+                if line[j] == "[":
+                    depth += 1
+                elif line[j] == "]":
+                    depth -= 1
+                j += 1
+            if depth != 0:
+                i += 1
+                continue
+            label_text = line[label_start : j - 1]
+            # Check what follows ']'
+            if j < n and line[j] == "(":
+                # Balanced (...) destination parsing
+                k = j + 1
+                while k < n and line[k] in (" ", "\t"):
+                    k += 1
+                if k < n and line[k] == "<":
+                    end_angle = line.find(">", k + 1)
+                    if end_angle == -1:
+                        malformed.append("Unclosed '<...>' Markdown link destination")
+                        i = k + 1
+                        continue
+                    dest = line[k + 1 : end_angle].strip()
+                    p = end_angle + 1
+                    p_depth = 1
+                    while p < n and p_depth > 0:
+                        if line[p] == "(":
+                            p_depth += 1
+                        elif line[p] == ")":
+                            p_depth -= 1
+                        p += 1
+                    if p_depth != 0:
+                        malformed.append("Malformed/unclosed Markdown inline link")
+                        i = j + 1
+                        continue
+                    inline_dests.append(dest)
+                    i = p
+                    continue
+                else:
+                    p = k
+                    p_depth = 1
+                    in_quote: Optional[str] = None
+                    while p < n and p_depth > 0:
+                        c = line[p]
+                        if in_quote is not None:
+                            if c == in_quote:
+                                in_quote = None
+                        else:
+                            if c in ('"', "'") and p > k and line[p - 1] in (" ", "\t"):
+                                in_quote = c
+                            elif c == "(":
+                                p_depth += 1
+                            elif c == ")":
+                                p_depth -= 1
+                        p += 1
+                    if p_depth != 0:
+                        malformed.append("Malformed/unclosed Markdown inline link")
+                        i = j + 1
+                        continue
+                    raw_dest = line[k : p - 1].strip()
+                    inline_dests.append(raw_dest)
+                    i = p
+                    continue
+            elif j < n and line[j] == "[":
+                # Reference-style [label][id] or [label][]
+                end_ref = line.find("]", j + 1)
+                if end_ref == -1:
+                    malformed.append("Unclosed reference-style Markdown link")
+                    i = j + 1
+                    continue
+                ref_id = line[j + 1 : end_ref].strip() or label_text.strip()
+                ref_keys.append(ref_id.lower())
+                i = end_ref + 1
+                continue
+            else:
+                # Could be shortcut reference [id]; recorded only if defined in ref_defs
+                ref_keys.append(f"__SHORTCUT__:{label_text.strip().lower()}")
+                i = j
+                continue
+        i += 1
+    return inline_dests, ref_keys, malformed, unsupported
 
 
 def split_unescaped_pipes(line: str) -> Tuple[List[str], bool]:
@@ -301,28 +474,22 @@ def split_unescaped_pipes(line: str) -> Tuple[List[str], bool]:
 def parse_markdown_tables(text: str) -> List[Tuple[int, List[List[str]], bool]]:
     """Return list of (start_line, rows, had_code_pipe) for Markdown tables."""
     tables: List[Tuple[int, List[List[str]], bool]] = []
-    lines = text.splitlines()
-    i = 0
-    in_fence = False
-    while i < len(lines):
-        line = lines[i]
-        if line.strip().startswith("```"):
-            in_fence = not in_fence
-            i += 1
-            continue
-        if not in_fence and line.lstrip().startswith("|"):
-            start = i + 1
+    non_fenced = iter_non_fenced_lines(text)
+    idx = 0
+    while idx < len(non_fenced):
+        line_no, line = non_fenced[idx]
+        if line.lstrip().startswith("|"):
             rows: List[List[str]] = []
             had_code_pipe = False
-            while i < len(lines) and lines[i].lstrip().startswith("|"):
-                cells, code_pipe = split_unescaped_pipes(lines[i])
+            while idx < len(non_fenced) and non_fenced[idx][1].lstrip().startswith("|"):
+                cells, code_pipe = split_unescaped_pipes(non_fenced[idx][1])
                 if code_pipe:
                     had_code_pipe = True
                 rows.append(cells)
-                i += 1
-            tables.append((start, rows, had_code_pipe))
+                idx += 1
+            tables.append((line_no, rows, had_code_pipe))
             continue
-        i += 1
+        idx += 1
     return tables
 
 
@@ -340,9 +507,7 @@ def validate_markdown_links(
                 anchor_cache[target] = set()
         return anchor_cache[target]
 
-    ref_def_re = re.compile(r"^\s*\[([^\]]+)\]\s*:\s*(.+?)\s*$")
-    inline_link_re = re.compile(r"(!?)\[([^\]]*)\]\((<[^>]+>|[^)\r\n]+)\)")
-    ref_use_re = re.compile(r"(!?)\[([^\]]+)\]\[([^\]]*)\]")
+    ref_def_re = re.compile(r"^\s{0,3}\[([^\]]+)\]\s*:\s*(.+?)\s*$")
 
     for md_path in md_files:
         rel = md_path.relative_to(root).as_posix()
@@ -352,19 +517,22 @@ def validate_markdown_links(
             report.add("ERROR", "V-06", rel, f"Cannot read Markdown file: {exc}")
             continue
 
-        masked_lines = strip_code_spans_and_fences(content)
-        ref_defs: Dict[str, str] = {}
-        for _, mline in masked_lines:
+        non_fenced = iter_non_fenced_lines(content)
+        ref_defs: Dict[str, Tuple[int, str]] = {}
+        masked_lines: List[Tuple[int, str]] = []
+        for line_no, raw_line in non_fenced:
+            mline = mask_inline_code_and_escapes(raw_line)
             rm = ref_def_re.match(mline)
             if rm:
-                ref_defs[rm.group(1).strip().lower()] = rm.group(2).strip()
+                ref_defs[rm.group(1).strip().lower()] = (line_no, rm.group(2).strip())
+            else:
+                masked_lines.append((line_no, mline))
 
         def check_dest(line_no: int, raw_dest: str) -> None:
             dest = raw_dest.strip()
             if dest.startswith("<") and dest.endswith(">"):
                 dest = dest[1:-1].strip()
             else:
-                # Strip optional title "..." or '...'
                 title_m = re.match(r'^(.+?)\s+(?:"[^"]*"|\'[^\']*\')\s*$', dest)
                 if title_m:
                     dest = title_m.group(1).strip()
@@ -388,10 +556,14 @@ def validate_markdown_links(
             if not decoded_path:
                 target_file = md_path
             else:
-                target_file = (md_path.parent / decoded_path)
+                target_file = md_path.parent / decoded_path
                 real_target = os.path.realpath(str(target_file))
                 if not (real_target == real_root or real_target.startswith(real_root + os.sep)):
                     report.add("ERROR", "V-06", f"{rel}:{line_no}", f"Link escapes repository root: {dest}")
+                    return
+                bad_link, reason = is_reparse_or_symlink(target_file)
+                if target_file.exists() and bad_link:
+                    report.add("ERROR", "V-06", f"{rel}:{line_no}", f"Link points to symlink/reparse target ({reason}): {dest}")
                     return
                 if not target_file.exists():
                     report.add("ERROR", "V-06", f"{rel}:{line_no}", f"Missing link target: {dest}")
@@ -409,20 +581,28 @@ def validate_markdown_links(
                             f"Missing heading anchor '#{anchor_part}' in {target_file.relative_to(real_root).as_posix()}",
                         )
 
+        # Validate all defined reference targets as well
+        for _, (def_line, def_dest) in ref_defs.items():
+            check_dest(def_line, def_dest)
+
         for line_no, mline in masked_lines:
-            if ref_def_re.match(mline):
-                continue
-            for m in inline_link_re.finditer(mline):
-                check_dest(line_no, m.group(3))
-            # Check obvious malformed inline link missing ')'
-            if re.search(r"\[[^\]]+\]\([^)\r\n]*$", mline):
-                report.add("ERROR", "V-06", f"{rel}:{line_no}", "Malformed/unclosed Markdown inline link")
-            for m in ref_use_re.finditer(mline):
-                key = (m.group(3) or m.group(2)).strip().lower()
-                if key not in ref_defs:
-                    report.add("ERROR", "V-06", f"{rel}:{line_no}", f"Unresolved reference-style link [{key}]")
+            inline_dests, ref_keys, malformed, unsupported = scan_line_links(mline)
+            for dest in inline_dests:
+                check_dest(line_no, dest)
+            for rk in ref_keys:
+                if rk.startswith("__SHORTCUT__:"):
+                    sk = rk.split(":", 1)[1]
+                    if sk in ref_defs:
+                        check_dest(line_no, ref_defs[sk][1])
                 else:
-                    check_dest(line_no, ref_defs[key])
+                    if rk not in ref_defs:
+                        report.add("ERROR", "V-06", f"{rel}:{line_no}", f"Unresolved reference-style link [{rk}]")
+                    else:
+                        check_dest(line_no, ref_defs[rk][1])
+            for err_msg in malformed:
+                report.add("ERROR", "V-06", f"{rel}:{line_no}", err_msg)
+            for warn_msg in unsupported:
+                report.add("WARNING", "V-06", f"{rel}:{line_no}", warn_msg)
 
 
 def validate_package(root: Path) -> ValidationReport:
@@ -593,8 +773,8 @@ def validate_package(root: Path) -> ValidationReport:
 
     # V-12: Installer static safety checks
     for irel, req_tokens in (
-        ("scripts/install.ps1", ("$Mode", "$DryRun", "$TargetDir", "$Yes", ".bak.")),
-        ("scripts/install.sh", ("--mode", "--dry-run", "--target-dir", "--yes", ".bak.")),
+        ("scripts/install.ps1", ("$Mode", "$DryRun", "$TargetDir", "$Yes", ".bak.", "Assert-NoReparseChain", "finally")),
+        ("scripts/install.sh", ("--mode", "--dry-run", "--target-dir", "--yes", ".bak.", "assert_no_symlink_chain", "trap")),
     ):
         if irel not in file_rels:
             continue
@@ -605,7 +785,11 @@ def validate_package(root: Path) -> ValidationReport:
         for req in req_tokens:
             if req not in itxt:
                 report.add("ERROR", "V-12", irel, f"Installer missing required contract element: {req}")
-        if re.search(r"Remove-Item\b[^\r\n]*-Recurse|rm\s+-[a-zA-Z]*r[a-zA-Z]*f", itxt, re.IGNORECASE):
+        if re.search(
+            r"(?:Remove-Item|ri|del)\b[^\r\n]*-Recurse|rm\s+(?:-[a-zA-Z]*r[a-zA-Z]*|--recursive)",
+            itxt,
+            re.IGNORECASE,
+        ):
             report.add("ERROR", "V-12", irel, "Dangerous recursive delete pattern detected in installer")
 
     report.add(

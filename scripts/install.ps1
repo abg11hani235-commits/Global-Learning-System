@@ -2,9 +2,10 @@
 .SYNOPSIS
     Non-destructive Windows PowerShell 5.1+ installer for Global Learning System.
 .DESCRIPTION
-    Validates the source package, inspects destination conflicts file-by-file,
-    preserves protected personal files and unknown user files, creates verified
-    timestamped backups before any replacement, and prints rollback instructions.
+    Validates the source package, inspects every path component from filesystem
+    root to destination for symbolic links, junctions, and reparse points,
+    protects personal files even with -Yes, creates hash-verified timestamped
+    backups before replacement, and always emits a transaction/recovery report.
 #>
 [CmdletBinding()]
 param(
@@ -22,6 +23,91 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ProtectedFiles = @("learning_index.md", "learning_history.md", "project_profiles.md")
 $Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
 
+$script:OperationLog = New-Object System.Collections.Generic.List[string]
+$script:CreatedFiles = New-Object System.Collections.Generic.List[string]
+$script:BackupPairs  = New-Object System.Collections.Generic.List[hashtable]
+$script:Failed       = $false
+$script:FailureInfo  = ""
+$script:ExitCode     = 0
+
+function Record-Op {
+    param([string]$Entry)
+    $script:OperationLog.Add($Entry)
+}
+
+function Assert-NoReparseChain {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FullPath,
+        [switch]$ExpectDirectoryIfPresent
+    )
+
+    $normalized = $FullPath.TrimEnd('\')
+    if ($normalized -match '^[A-Za-z]:$') {
+        $normalized = "$normalized\"
+    }
+    $root = [System.IO.Path]::GetPathRoot($normalized)
+    if ([string]::IsNullOrWhiteSpace($root)) {
+        throw "Path inspection failed (empty filesystem root): $FullPath"
+    }
+
+    $remainder = $normalized.Substring($root.Length).TrimStart('\')
+    $parts = @()
+    if (-not [string]::IsNullOrWhiteSpace($remainder)) {
+        $parts = $remainder -split '\\'
+    }
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $candidates.Add($root)
+    $curr = $root.TrimEnd('\')
+    foreach ($part in $parts) {
+        if ([string]::IsNullOrWhiteSpace($part)) { continue }
+        $curr = "$curr\$part"
+        $candidates.Add($curr)
+    }
+
+    foreach ($comp in $candidates) {
+        $exists = $false
+        try {
+            $exists = Test-Path -LiteralPath $comp
+        } catch {
+            throw "Path inspection failed for '$comp': $($_.Exception.Message)"
+        }
+        if ($exists) {
+            $item = $null
+            try {
+                $item = Get-Item -LiteralPath $comp -Force
+            } catch {
+                throw "Failed to inspect attributes of '$comp': $($_.Exception.Message)"
+            }
+            if ($null -eq $item) {
+                throw "Failed to inspect attributes of '$comp' (null item)."
+            }
+            if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                throw "Unsafe path component rejected (symbolic link, junction, or reparse point at '$comp')"
+            }
+            if ($ExpectDirectoryIfPresent -and (-not $item.PSIsContainer)) {
+                throw "Unsafe target rejected (exists as a file instead of directory): $comp"
+            }
+        }
+    }
+}
+
+function Assert-CanonicalContainment {
+    param(
+        [string]$TargetRoot,
+        [string]$CandidatePath
+    )
+    $canonRoot = [System.IO.Path]::GetFullPath($TargetRoot).TrimEnd('\')
+    $canonCand = [System.IO.Path]::GetFullPath($CandidatePath)
+    $prefix = "$canonRoot\"
+    if (-not ($canonCand.Equals($canonRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
+              $canonCand.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase))) {
+        throw "Path escapes canonical target directory '$canonRoot': $canonCand"
+    }
+    return $canonCand
+}
+
 function Resolve-SafeTargetDir {
     param([string]$Requested)
     if ([string]::IsNullOrWhiteSpace($Requested)) {
@@ -30,27 +116,64 @@ function Resolve-SafeTargetDir {
         }
         $Requested = Join-Path $env:USERPROFILE ".gemini\config"
     }
+    if ($Requested.StartsWith("\\") -or $Requested.StartsWith("//")) {
+        throw "Unsafe TargetDir rejected (UNC/device path not permitted): $Requested"
+    }
     if ($Requested -match '(^|[\\/])\.\.([\\/]|$)') {
         throw "Unsafe TargetDir rejected (path traversal '..'): $Requested"
     }
     if ($Requested -match '^[A-Za-z]:\\?$' -or $Requested -eq "\" -or $Requested -eq "/") {
         throw "Unsafe TargetDir rejected (filesystem root): $Requested"
     }
-    $full = [System.IO.Path]::GetFullPath($Requested)
-    # Inspect existing path components for symlinks / Windows reparse points
-    $probe = $full
-    while ($probe -and -not (Test-Path -LiteralPath $probe)) {
-        $parent = Split-Path -Path $probe -Parent
-        if ($parent -eq $probe) { break }
-        $probe = $parent
+
+    $full = [System.IO.Path]::GetFullPath($Requested).TrimEnd('\')
+    if ($full.StartsWith("\\")) {
+        throw "Unsafe TargetDir rejected (UNC/device path not permitted): $full"
     }
-    if ($probe -and (Test-Path -LiteralPath $probe)) {
-        $item = Get-Item -LiteralPath $probe -Force
-        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-            throw "Unsafe TargetDir rejected (symlink/junction/reparse point at '$probe')"
+    if ($full -match '^[A-Za-z]:$') {
+        throw "Unsafe TargetDir rejected (filesystem root): $full"
+    }
+    if (-not ([System.IO.Path]::IsPathRooted($full))) {
+        throw "Unsafe TargetDir rejected (not rooted): $full"
+    }
+
+    Assert-NoReparseChain -FullPath $full -ExpectDirectoryIfPresent
+    return $full
+}
+
+function Ensure-SafeDirectory {
+    param(
+        [string]$TargetRoot,
+        [string]$DirPath
+    )
+    $canonDir = Assert-CanonicalContainment -TargetRoot $TargetRoot -CandidatePath $DirPath
+    Assert-NoReparseChain -FullPath $canonDir -ExpectDirectoryIfPresent
+
+    $rootTrim = $TargetRoot.TrimEnd('\')
+    if ($canonDir.Equals($rootTrim, [System.StringComparison]::OrdinalIgnoreCase)) {
+        if (-not (Test-Path -LiteralPath $rootTrim)) {
+            New-Item -ItemType Directory -Path $rootTrim -Force | Out-Null
+            Assert-NoReparseChain -FullPath $rootTrim -ExpectDirectoryIfPresent
+        }
+        return
+    }
+
+    $rel = $canonDir.Substring($rootTrim.Length).TrimStart('\')
+    $curr = $rootTrim
+    if (-not (Test-Path -LiteralPath $curr)) {
+        New-Item -ItemType Directory -Path $curr -Force | Out-Null
+        Assert-NoReparseChain -FullPath $curr -ExpectDirectoryIfPresent
+    }
+    foreach ($seg in ($rel -split '\\')) {
+        if ([string]::IsNullOrWhiteSpace($seg)) { continue }
+        $curr = Join-Path $curr $seg
+        if (Test-Path -LiteralPath $curr) {
+            Assert-NoReparseChain -FullPath $curr -ExpectDirectoryIfPresent
+        } else {
+            New-Item -ItemType Directory -Path $curr -Force | Out-Null
+            Assert-NoReparseChain -FullPath $curr -ExpectDirectoryIfPresent
         }
     }
-    return $full
 }
 
 function Find-PythonExe {
@@ -61,156 +184,204 @@ function Find-PythonExe {
     if ($pyCmd) { $candidates += $pyCmd.Source }
     foreach ($c in $candidates) {
         try {
-            $out = & $c -c "import sys; print(sys.executable)" 2>$null
+            $out = & $c -c "import sys; assert sys.version_info >= (3, 8); print(sys.executable)" 2>$null
             if ($LASTEXITCODE -eq 0 -and $out) { return $out.Trim() }
         } catch { }
     }
     throw "No working Python interpreter found to run validate_package.py."
 }
 
-$PythonExe = Find-PythonExe
-$ValidatorPath = Join-Path $RepoRoot "scripts\validate_package.py"
-Write-Host "[PRE-FLIGHT] Validating source package via $ValidatorPath ..."
-& $PythonExe $ValidatorPath --root $RepoRoot
-if ($LASTEXITCODE -ne 0) {
-    throw "Source package validation failed (exit $LASTEXITCODE). Installation aborted."
-}
-
-$ResolvedTarget = Resolve-SafeTargetDir -Requested $TargetDir
-Write-Host "[TARGET] Mode=$Mode | DryRun=$($DryRun.IsPresent) | TargetDir=$ResolvedTarget"
-
-# Build exact source -> destination file pairs
-$Mappings = New-Object System.Collections.Generic.List[hashtable]
-
-function Add-TreeMapping {
-    param([string]$SrcBase, [string]$DestBase)
-    $srcFull = Join-Path $RepoRoot $SrcBase
-    Get-ChildItem -LiteralPath $srcFull -Recurse -File | Sort-Object FullName | ForEach-Object {
-        $rel = $_.FullName.Substring($srcFull.Length).TrimStart('\', '/')
-        $Mappings.Add(@{
-            Source = $_.FullName
-            Dest   = (Join-Path $DestBase $rel)
-            Name   = $_.Name
-        })
+function Write-TransactionAndRecoveryReport {
+    Write-Host "`n=== Operation Summary ==="
+    if ($script:OperationLog.Count -eq 0) {
+        Write-Host " - (No file operations executed)"
+    } else {
+        $script:OperationLog | ForEach-Object { Write-Host " - $_" }
     }
-}
 
-if ($Mode -eq "plugin") {
-    Add-TreeMapping -SrcBase "plugins\continuous-learning" -DestBase (Join-Path $ResolvedTarget "plugins\continuous-learning")
-    Add-TreeMapping -SrcBase "plugins\engineering-guardrails" -DestBase (Join-Path $ResolvedTarget "plugins\engineering-guardrails")
-    Add-TreeMapping -SrcBase "skills" -DestBase (Join-Path $ResolvedTarget "skills")
-} else {
-    Add-TreeMapping -SrcBase "skills" -DestBase (Join-Path $ResolvedTarget "skills")
-    Add-TreeMapping -SrcBase "plugins\continuous-learning\skills\continuous-learning" -DestBase (Join-Path $ResolvedTarget "skills\continuous-learning")
-}
+    if ($script:Failed) {
+        Write-Host "`n=== FAILURE RECOVERY REPORT ==="
+        Write-Host "Failure reason: $($script:FailureInfo)"
+    } elseif (-not $DryRun) {
+        Write-Host "`n=== Rollback Instructions (Current Run Only) ==="
+    }
 
-$OperationLog = New-Object System.Collections.Generic.List[string]
-$CreatedFiles = New-Object System.Collections.Generic.List[string]
-$BackupPairs  = New-Object System.Collections.Generic.List[hashtable]
-
-foreach ($m in $Mappings) {
-    $src  = $m.Source
-    $dest = $m.Dest
-    $name = $m.Name
-    $srcHash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
-
-    if (-not (Test-Path -LiteralPath $dest)) {
-        if ($DryRun) {
-            Write-Host "[DRY-RUN][NEW] $dest"
-            $OperationLog.Add("DRY-RUN CREATE: $dest")
+    if (-not $DryRun) {
+        if ($script:BackupPairs.Count -eq 0 -and $script:CreatedFiles.Count -eq 0) {
+            Write-Host "No files were created or replaced before exit."
         } else {
-            $parentDir = Split-Path -Path $dest -Parent
-            if (-not (Test-Path -LiteralPath $parentDir)) {
-                New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+            Write-Host "Run these exact commands to revert only files modified or created in this run:"
+            for ($i = $script:BackupPairs.Count - 1; $i -ge 0; $i--) {
+                $bp = $script:BackupPairs[$i]
+                $escBak = $bp.Backup.Replace("'", "''")
+                $escDest = $bp.Dest.Replace("'", "''")
+                Write-Host "Copy-Item -LiteralPath '$escBak' -Destination '$escDest' -Force"
             }
-            Copy-Item -LiteralPath $src -Destination $dest
-            $destHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-            if ($destHash -ne $srcHash) {
-                throw "Verification hash mismatch on newly created file: $dest"
+            for ($i = $script:CreatedFiles.Count - 1; $i -ge 0; $i--) {
+                $cf = $script:CreatedFiles[$i]
+                $escCf = $cf.Replace("'", "''")
+                Write-Host "Remove-Item -LiteralPath '$escCf'"
             }
-            Write-Host "[CREATED] $dest"
-            $CreatedFiles.Add($dest)
-            $OperationLog.Add("CREATED: $dest")
         }
-        continue
+        if (-not $script:Failed) {
+            Write-Host "`nStart a new Antigravity conversation so reloaded rules and skills take effect."
+        }
     }
-
-    $destItem = Get-Item -LiteralPath $dest -Force
-    if ($destItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-        throw "Unsafe destination file (symlink/reparse point): $dest"
-    }
-
-    $existingHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-    if ($existingHash -eq $srcHash) {
-        Write-Host "[IDENTICAL][SKIP] $dest"
-        $OperationLog.Add("SKIP_IDENTICAL: $dest")
-        continue
-    }
-
-    if ($ProtectedFiles -contains $name) {
-        Write-Warning "[PROTECTED][PRESERVED] $dest exists and differs. Preserved byte-for-byte (never overwritten automatically). Merge changes manually from: $src"
-        $OperationLog.Add("PROTECTED_SKIP: $dest")
-        continue
-    }
-
-    $approved = $false
-    if ($Yes) {
-        $approved = $true
-    } elseif ($DryRun) {
-        Write-Host "[DRY-RUN][MODIFIED] Would prompt before backup (.bak.$Timestamp) and replacement: $dest"
-        $OperationLog.Add("DRY-RUN PROMPT_REPLACE: $dest")
-        continue
-    } else {
-        $reply = Read-Host "Modified file exists at '$dest'. Back up and replace? [y/N]"
-        if ($reply -match '^[Yy]$') { $approved = $true }
-    }
-
-    if (-not $approved) {
-        Write-Host "[SKIPPED] $dest"
-        $OperationLog.Add("USER_SKIPPED: $dest")
-        continue
-    }
-
-    $backupPath = "$dest.bak.$Timestamp"
-    if ($DryRun) {
-        Write-Host "[DRY-RUN][BACKUP+REPLACE] $dest -> $backupPath"
-        $OperationLog.Add("DRY-RUN BACKUP_AND_REPLACE: $dest")
-        continue
-    }
-
-    Copy-Item -LiteralPath $dest -Destination $backupPath
-    if (-not (Test-Path -LiteralPath $backupPath)) {
-        throw "Backup creation failed for '$dest'. Aborting without modifying destination."
-    }
-    $bakHash = (Get-FileHash -LiteralPath $backupPath -Algorithm SHA256).Hash
-    if ($bakHash -ne $existingHash) {
-        throw "Backup hash verification failed for '$backupPath'. Aborting without modifying destination."
-    }
-
-    Copy-Item -LiteralPath $src -Destination $dest -Force
-    $newHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
-    if ($newHash -ne $srcHash) {
-        throw "Post-copy hash verification failed for '$dest'. Backup preserved at '$backupPath'."
-    }
-    Write-Host "[UPDATED] $dest (backup: $backupPath)"
-    $BackupPairs.Add(@{ Dest = $dest; Backup = $backupPath })
-    $OperationLog.Add("UPDATED: $dest (backup: $backupPath)")
 }
 
-Write-Host "`n=== Operation Summary ==="
-$OperationLog | ForEach-Object { Write-Host " - $_" }
+try {
+    $PythonExe = Find-PythonExe
+    $ValidatorPath = Join-Path $RepoRoot "scripts\validate_package.py"
+    Write-Host "[PRE-FLIGHT] Validating source package via $ValidatorPath ..."
+    & $PythonExe $ValidatorPath --root $RepoRoot
+    if ($LASTEXITCODE -ne 0) {
+        throw "Source package validation failed (exit $LASTEXITCODE). Installation aborted."
+    }
 
-if (-not $DryRun) {
-    Write-Host "`n=== Rollback Instructions (Current Run Only) ==="
-    if ($BackupPairs.Count -eq 0 -and $CreatedFiles.Count -eq 0) {
-        Write-Host "No files were created or modified."
-    } else {
-        foreach ($bp in $BackupPairs) {
-            Write-Host "Copy-Item -LiteralPath '$($bp.Backup)' -Destination '$($bp.Dest)' -Force"
-        }
-        foreach ($cf in $CreatedFiles) {
-            Write-Host "Remove-Item -LiteralPath '$cf'"
+    $ResolvedTarget = Resolve-SafeTargetDir -Requested $TargetDir
+    Write-Host "[TARGET] Mode=$Mode | DryRun=$($DryRun.IsPresent) | TargetDir=$ResolvedTarget"
+
+    $Mappings = New-Object System.Collections.Generic.List[hashtable]
+
+    function Add-TreeMapping {
+        param([string]$SrcBase, [string]$DestBase)
+        $srcFull = Join-Path $RepoRoot $SrcBase
+        Get-ChildItem -LiteralPath $srcFull -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $rel = $_.FullName.Substring($srcFull.Length).TrimStart('\', '/')
+            $Mappings.Add(@{
+                Source = $_.FullName
+                Dest   = (Join-Path $DestBase $rel)
+                Name   = $_.Name
+            })
         }
     }
-    Write-Host "`nStart a new Antigravity conversation so reloaded rules and skills take effect."
+
+    if ($Mode -eq "plugin") {
+        Add-TreeMapping -SrcBase "plugins\continuous-learning" -DestBase (Join-Path $ResolvedTarget "plugins\continuous-learning")
+        Add-TreeMapping -SrcBase "plugins\engineering-guardrails" -DestBase (Join-Path $ResolvedTarget "plugins\engineering-guardrails")
+        Add-TreeMapping -SrcBase "skills" -DestBase (Join-Path $ResolvedTarget "skills")
+    } else {
+        Add-TreeMapping -SrcBase "skills" -DestBase (Join-Path $ResolvedTarget "skills")
+        Add-TreeMapping -SrcBase "plugins\continuous-learning\skills\continuous-learning" -DestBase (Join-Path $ResolvedTarget "skills\continuous-learning")
+    }
+
+    foreach ($m in $Mappings) {
+        $src  = $m.Source
+        $dest = Assert-CanonicalContainment -TargetRoot $ResolvedTarget -CandidatePath $m.Dest
+        $name = $m.Name
+        $destParent = Split-Path -Path $dest -Parent
+
+        # Re-inspect entire chain up to destination parent immediately before every check/write
+        Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
+
+        $srcHash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
+
+        if (-not (Test-Path -LiteralPath $dest)) {
+            if ($DryRun) {
+                Write-Host "[DRY-RUN][NEW] $dest"
+                Record-Op "DRY-RUN CREATE: $dest"
+            } else {
+                Ensure-SafeDirectory -TargetRoot $ResolvedTarget -DirPath $destParent
+                Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
+                Copy-Item -LiteralPath $src -Destination $dest
+                $script:CreatedFiles.Add($dest)
+                $destHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
+                if ($destHash -ne $srcHash) {
+                    Record-Op "FAILED POST_COPY_HASH: $dest"
+                    throw "Verification hash mismatch on newly created file: $dest"
+                }
+                Write-Host "[CREATED] $dest"
+                Record-Op "CREATED: $dest"
+            }
+            continue
+        }
+
+        $destItem = Get-Item -LiteralPath $dest -Force
+        if ($null -eq $destItem) {
+            throw "Failed to inspect destination file '$dest'."
+        }
+        if ($destItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "Unsafe destination file rejected (symlink/reparse point): $dest"
+        }
+        if ($destItem.PSIsContainer) {
+            throw "Unsafe destination rejected (directory exists where file expected): $dest"
+        }
+
+        $existingHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
+        if ($existingHash -eq $srcHash) {
+            Write-Host "[IDENTICAL][SKIP] $dest"
+            Record-Op "SKIP_IDENTICAL: $dest"
+            continue
+        }
+
+        if ($ProtectedFiles -contains $name) {
+            Write-Warning "[PROTECTED][PRESERVED] $dest exists and differs. Preserved byte-for-byte (never overwritten automatically). Merge changes manually from: $src"
+            Record-Op "PROTECTED_SKIP: $dest"
+            continue
+        }
+
+        $approved = $false
+        if ($Yes) {
+            $approved = $true
+        } elseif ($DryRun) {
+            Write-Host "[DRY-RUN][MODIFIED] Would prompt before backup (.bak.$Timestamp) and replacement: $dest"
+            Record-Op "DRY-RUN PROMPT_REPLACE: $dest"
+            continue
+        } else {
+            $reply = Read-Host "Modified file exists at '$dest'. Back up and replace? [y/N]"
+            if ($reply -match '^[Yy]$') { $approved = $true }
+        }
+
+        if (-not $approved) {
+            Write-Host "[SKIPPED] $dest"
+            Record-Op "USER_SKIPPED: $dest"
+            continue
+        }
+
+        $backupPath = Assert-CanonicalContainment -TargetRoot $ResolvedTarget -CandidatePath "$dest.bak.$Timestamp"
+        if ($DryRun) {
+            Write-Host "[DRY-RUN][BACKUP+REPLACE] $dest -> $backupPath"
+            Record-Op "DRY-RUN BACKUP_AND_REPLACE: $dest"
+            continue
+        }
+
+        Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
+        if (Test-Path -LiteralPath $backupPath) {
+            Record-Op "FAILED BACKUP_COLLISION: $backupPath"
+            throw "Backup destination already exists or is unsafe: '$backupPath'. Aborting without modifying destination."
+        }
+        Copy-Item -LiteralPath $dest -Destination $backupPath
+        if (-not (Test-Path -LiteralPath $backupPath)) {
+            Record-Op "FAILED BACKUP_CREATE: $dest"
+            throw "Backup creation failed for '$dest'. Aborting without modifying destination."
+        }
+        $bakHash = (Get-FileHash -LiteralPath $backupPath -Algorithm SHA256).Hash
+        if ($bakHash -ne $existingHash) {
+            Record-Op "FAILED BACKUP_HASH: $backupPath"
+            throw "Backup hash verification failed for '$backupPath'. Aborting without modifying destination."
+        }
+        Record-Op "BACKUP_VERIFIED: $backupPath"
+
+        Copy-Item -LiteralPath $src -Destination $dest -Force
+        $newHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
+        if ($newHash -ne $srcHash) {
+            $script:BackupPairs.Add(@{ Dest = $dest; Backup = $backupPath })
+            Record-Op "FAILED POST_COPY_HASH: $dest (backup: $backupPath)"
+            throw "Post-copy hash verification failed for '$dest'. Backup preserved at '$backupPath'."
+        }
+        Write-Host "[UPDATED] $dest (backup: $backupPath)"
+        $script:BackupPairs.Add(@{ Dest = $dest; Backup = $backupPath })
+        Record-Op "UPDATED: $dest (backup: $backupPath)"
+    }
+} catch {
+    $script:Failed = $true
+    $script:FailureInfo = $_.Exception.Message
+    $script:ExitCode = 1
+    Write-Error $script:FailureInfo
+} finally {
+    Write-TransactionAndRecoveryReport
+}
+
+if ($script:ExitCode -ne 0) {
+    exit $script:ExitCode
 }

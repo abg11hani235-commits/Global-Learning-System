@@ -2,6 +2,13 @@
 
 All notable milestones for the public **Global Learning System** package are documented here.
 
+## [1.0.1] - 2026-11-26 / 2026-11-27 (Pre-Release Security, POSIX, & RC Hardening)
+
+### Changed & Fixed
+- Hardened `scripts/install.ps1` and `scripts/install.sh` with root-to-target reparse/symlink chain verification, centralized `finally`/`trap` recovery output, immediate tracking of newly created files prior to post-copy hash verification (`SEC-01`), single-quote escaping in emitted rollback commands (`SEC-02`), forward-slash UNC & backup-collision rejection (`FIN-02`), and fail-closed `map_tree` sentinel + manifest parity checks (`POSIX-01`–`POSIX-07`, `P461-02`).
+- Upgraded `scripts/validate_package.py` Markdown parsing (balanced-parenthesis URLs, backslash escapes, tilde fences, HTML warnings, local workspace drive leak detection, expanded recursive-delete static checks, canonical manifest path validation `FIN-01`), expanded `scripts/test_validate_package.py` to `32` tests, `scripts/test_installer.ps1` to `23` isolated Windows tests, and added `scripts/test_installer.sh` (`30` isolated Linux WSL2 POSIX tests; macOS runtime remains `UNTESTED`).
+- Reconciled documentation sizes (`4,334 B` combined always-on plugin rules), CLI flag casing (`-DryRun`/`-Mode`/`-Yes` vs `--dry-run`/`--mode`/`--yes`), sequential section numbering in `KNOWN_LIMITATIONS.md`, redacted path residue in `PHASE_3_IMPLEMENTATION_REPORT.md`, and completed Phase 3.1 through Final Release Candidate verification reports.
+
 ## [1.0.0] - 2026-11-26
 
 ### Added

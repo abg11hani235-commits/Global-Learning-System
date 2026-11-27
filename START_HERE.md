@@ -19,7 +19,7 @@ Or on macOS/Linux:
 python3 ./scripts/validate_package.py
 ```
 
-## 3. Preview Installation Safely (`--DryRun`)
+## 3. Preview Installation Safely (`-DryRun` / `--dry-run`)
 On Windows (PowerShell 5.1+):
 
 ```powershell

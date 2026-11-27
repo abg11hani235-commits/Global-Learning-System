@@ -1,0 +1,800 @@
+#!/usr/bin/env bash
+# Isolated POSIX test suite for scripts/install.sh.
+# Exercises installation, backups, SHA-256 verification, rollback, signal traps,
+# path hardening, symlink rejection, protected/unknown files, and regressions.
+# Never modifies the real user configuration directory.
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO_SRC="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+
+# On macOS, /tmp is a symlink to /private/tmp; resolve physical temp root.
+BASE_TMP="/tmp"
+if [[ -d /private/tmp ]]; then
+  BASE_TMP="/private/tmp"
+fi
+TMP_ROOT="$(mktemp -d "$BASE_TMP/gls_posix_suite_XXXXXX")"
+cleanup() {
+  chmod -R u+rwx "$TMP_ROOT" 2>/dev/null || true
+  rm -rf "$TMP_ROOT"
+}
+trap cleanup EXIT
+
+REPO_COPY="$TMP_ROOT/repo"
+mkdir -p "$REPO_COPY"
+cp -R "$REPO_SRC"/. "$REPO_COPY"/
+rm -rf "$REPO_COPY/.git"
+
+INSTALLER="$REPO_COPY/scripts/install.sh"
+chmod +x "$INSTALLER"
+
+PASSED=0
+FAILED=0
+
+pass() { PASSED=$((PASSED + 1)); echo "[PASS] $1"; }
+fail() { FAILED=$((FAILED + 1)); echo "[FAIL] $1 :: $2"; }
+
+portable_sha256() {
+  local target="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$target" | awk '{print $1}' | sed 's/^\\//'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$target" | awk '{print $1}' | sed 's/^\\//'
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$target"
+  else
+    python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$target"
+  fi
+}
+
+REAL_SHA256SUM="$(command -v sha256sum || true)"
+REAL_SHASUM="$(command -v shasum || true)"
+REAL_CP="$(command -v cp)"
+
+run_install() {
+  local out rc
+  set +e
+  out="$("$INSTALLER" "$@" 2>&1)"
+  rc=$?
+  set -e
+  RUN_RC=$rc
+  RUN_OUT="$out"
+}
+
+# T01: Successful installation (plugin mode)
+T1="$TMP_ROOT/t01_plugin"
+run_install --mode plugin --target-dir "$T1"
+if [[ $RUN_RC -eq 0 && -f "$T1/plugins/continuous-learning/plugin.json" && -f "$T1/plugins/engineering-guardrails/rules/AGENTS.md" && -f "$T1/skills/windows-python-powershell-env/SKILL.md" ]]; then
+  pass "T01: Successful plugin installation"
+else
+  fail "T01: Successful plugin installation" "rc=$RUN_RC"
+fi
+
+# T02: Successful installation (skills-only mode)
+T2="$TMP_ROOT/t02_skills_only"
+run_install --mode skills-only --target-dir "$T2"
+if [[ $RUN_RC -eq 0 && -f "$T2/skills/continuous-learning/SKILL.md" && -f "$T2/skills/windows-python-powershell-env/SKILL.md" && ! -e "$T2/plugins" ]]; then
+  pass "T02: Successful skills-only installation"
+else
+  fail "T02: Successful skills-only installation" "rc=$RUN_RC"
+fi
+
+# T03: Dry-run creates no files
+T3="$TMP_ROOT/t03_dry_run"
+run_install --dry-run --mode plugin --target-dir "$T3"
+if [[ $RUN_RC -eq 0 && ! -e "$T3" && "$RUN_OUT" == *"[DRY-RUN][NEW]"* ]]; then
+  pass "T03: Dry-run creates no files"
+else
+  fail "T03: Dry-run creates no files" "rc=$RUN_RC"
+fi
+
+# T04: Existing file backup + SHA-256 verification
+T4="$TMP_ROOT/t04_backup"
+run_install --mode skills-only --target-dir "$T4"
+SK4="$T4/skills/windows-python-powershell-env/SKILL.md"
+printf 'MODIFIED_USER_CUSTOM\n' > "$SK4"
+ORIG_HASH="$(portable_sha256 "$SK4")"
+SRC_HASH="$(portable_sha256 "$REPO_COPY/skills/windows-python-powershell-env/SKILL.md")"
+run_install --mode skills-only --target-dir "$T4" --yes
+BAK4="$(find "$T4/skills/windows-python-powershell-env" -name 'SKILL.md.bak.*' | head -n1)"
+if [[ $RUN_RC -eq 0 && -n "$BAK4" && "$(portable_sha256 "$BAK4")" == "$ORIG_HASH" && "$(portable_sha256 "$SK4")" == "$SRC_HASH" ]]; then
+  pass "T04: Existing file backup and SHA-256 verification"
+else
+  fail "T04: Existing file backup and SHA-256 verification" "rc=$RUN_RC bak=$BAK4"
+fi
+
+# T05: Repeated installation (idempotent skip)
+run_install --mode skills-only --target-dir "$T4" --yes
+BAK4_COUNT="$(find "$T4/skills/windows-python-powershell-env" -name 'SKILL.md.bak.*' | wc -l)"
+if [[ $RUN_RC -eq 0 && "$RUN_OUT" == *"[IDENTICAL][SKIP]"* && "$BAK4_COUNT" -eq 1 ]]; then
+  pass "T05: Repeated installation skips identical files without extra backups"
+else
+  fail "T05: Repeated installation skips identical files without extra backups" "rc=$RUN_RC baks=$BAK4_COUNT"
+fi
+
+# T06: Protected personal files preserved even with --yes
+T6="$TMP_ROOT/t06_protected"
+run_install --mode plugin --target-dir "$T6"
+IDX6="$T6/plugins/continuous-learning/skills/continuous-learning/references/learning_index.md"
+HIST6="$T6/plugins/continuous-learning/skills/continuous-learning/references/learning_history.md"
+PROF6="$T6/plugins/continuous-learning/skills/continuous-learning/references/project_profiles.md"
+printf 'PERSONAL_INDEX_KEEP\n' > "$IDX6"
+printf 'PERSONAL_HISTORY_KEEP\n' > "$HIST6"
+printf 'PERSONAL_PROFILES_KEEP\n' > "$PROF6"
+run_install --mode plugin --target-dir "$T6" --yes
+if [[ $RUN_RC -eq 0 && "$(cat "$IDX6")" == "PERSONAL_INDEX_KEEP" && "$(cat "$HIST6")" == "PERSONAL_HISTORY_KEEP" && "$(cat "$PROF6")" == "PERSONAL_PROFILES_KEEP" && "$RUN_OUT" == *"[PROTECTED][PRESERVED]"* ]]; then
+  pass "T06: Protected personal files preserved byte-for-byte even with --yes"
+else
+  fail "T06: Protected personal files preserved byte-for-byte even with --yes" "rc=$RUN_RC"
+fi
+
+# T07: Unknown existing files preserved untouched
+T7="$TMP_ROOT/t07_unknown"
+mkdir -p "$T7/skills/my-custom-skill"
+printf 'MY_UNKNOWN_SKILL\n' > "$T7/skills/my-custom-skill/SKILL.md"
+run_install --mode skills-only --target-dir "$T7" --yes
+if [[ $RUN_RC -eq 0 && "$(cat "$T7/skills/my-custom-skill/SKILL.md")" == "MY_UNKNOWN_SKILL" ]]; then
+  pass "T07: Unknown existing files preserved untouched"
+else
+  fail "T07: Unknown existing files preserved untouched" "rc=$RUN_RC"
+fi
+
+# T08: Paths containing spaces + missing intermediate parent directories (POSIX-01 regression)
+T8="$TMP_ROOT/dir with spaces/.gemini/config"
+run_install --mode skills-only --target-dir "$T8"
+if [[ $RUN_RC -eq 0 && -f "$T8/skills/windows-python-powershell-env/SKILL.md" ]]; then
+  pass "T08: Paths with spaces and missing parent directories succeed"
+else
+  fail "T08: Paths with spaces and missing parent directories succeed" "rc=$RUN_RC"
+fi
+
+# T09: Paths containing single quotes + executable rollback commands (POSIX-01 regression)
+T9="$TMP_ROOT/O'Brien dir/.gemini/config"
+run_install --mode skills-only --target-dir "$T9"
+RB9_CMDS="$(printf '%s\n' "$RUN_OUT" | grep -E "^(rm -f |cp )" || true)"
+if [[ $RUN_RC -eq 0 && -n "$RB9_CMDS" ]]; then
+  eval "$RB9_CMDS"
+  LEFT9="$(find "$T9" -type f | wc -l)"
+  if [[ "$LEFT9" -eq 0 ]]; then
+    pass "T09: Single-quote path emits executable rollback commands"
+  else
+    fail "T09: Single-quote path emits executable rollback commands" "leftover=$LEFT9"
+  fi
+else
+  fail "T09: Single-quote path emits executable rollback commands" "rc=$RUN_RC"
+fi
+
+# T10: Symlink rejection (target, parent, intermediate, destination file, dangling symlink)
+SINK="$TMP_ROOT/sink_dir"
+mkdir -p "$SINK"
+L10A="$TMP_ROOT/link_target"
+ln -s "$SINK" "$L10A"
+run_install --mode skills-only --target-dir "$L10A"; RC10A=$RUN_RC
+run_install --mode skills-only --target-dir "$L10A/nested"; RC10B=$RUN_RC
+T10C="$TMP_ROOT/t10c"
+mkdir -p "$T10C"
+ln -s "$SINK" "$T10C/skills"
+run_install --mode skills-only --target-dir "$T10C"; RC10C=$RUN_RC
+T10D="$TMP_ROOT/t10d"
+mkdir -p "$T10D/skills/windows-python-powershell-env"
+OUTSIDE_F="$TMP_ROOT/outside_secret.md"
+printf 'OUTSIDE_KEEP\n' > "$OUTSIDE_F"
+ln -s "$OUTSIDE_F" "$T10D/skills/windows-python-powershell-env/SKILL.md"
+run_install --mode skills-only --target-dir "$T10D" --yes; RC10D=$RUN_RC
+T10E="$TMP_ROOT/t10e"
+mkdir -p "$T10E/skills/windows-python-powershell-env"
+ln -s "$TMP_ROOT/nonexistent_dangling_target" "$T10E/skills/windows-python-powershell-env/SKILL.md"
+run_install --mode skills-only --target-dir "$T10E" --yes; RC10E=$RUN_RC
+if [[ $RC10A -ne 0 && $RC10B -ne 0 && $RC10C -ne 0 && $RC10D -ne 0 && $RC10E -ne 0 && "$(ls -A "$SINK" | wc -l)" -eq 0 && "$(cat "$OUTSIDE_F")" == "OUTSIDE_KEEP" ]]; then
+  pass "T10: Symlink rejection (target, parent, intermediate, file, dangling)"
+else
+  fail "T10: Symlink rejection" "rcs=$RC10A,$RC10B,$RC10C,$RC10D,$RC10E"
+fi
+
+# T11: Path traversal, filesystem root, and newline control char rejection (POSIX-06 / P461-05)
+run_install --dry-run --target-dir "$TMP_ROOT/../escape"; RC11A=$RUN_RC; OUT11A="$RUN_OUT"
+run_install --dry-run --target-dir "/"; RC11B=$RUN_RC; OUT11B="$RUN_OUT"
+run_install --dry-run --target-dir $'/tmp/bad\npath'; RC11C=$RUN_RC; OUT11C="$RUN_OUT"
+if [[ $RC11A -eq 2 && "$OUT11A" == *"Unsafe path traversal"* && "$OUT11A" == *"FAILURE RECOVERY REPORT"* && \
+      $RC11B -eq 2 && "$OUT11B" == *"Unsafe target directory rejected"* && "$OUT11B" == *"FAILURE RECOVERY REPORT"* && \
+      $RC11C -ne 0 && "$OUT11C" == *"Unsafe control character"* && "$OUT11C" == *"FAILURE RECOVERY REPORT"* ]]; then
+  pass "T11: Path traversal, root target, and control characters rejected with explicit errors"
+else
+  fail "T11: Path traversal, root target, and control characters rejected" "rcs=$RC11A,$RC11B,$RC11C"
+fi
+
+# T12: Rollback after simulated new-file copy failure preserves pre-existing files
+SHIM12="$TMP_ROOT/shim12"
+mkdir -p "$SHIM12"
+export REAL_CP
+cat > "$SHIM12/cp" <<'EOF'
+#!/usr/bin/env bash
+COUNT_FILE="${SHIM12_COUNT}"
+n=0
+[[ -f "$COUNT_FILE" ]] && n=$(cat "$COUNT_FILE")
+n=$((n + 1))
+echo "$n" > "$COUNT_FILE"
+if [[ $n -ge 4 ]]; then
+  echo "Simulated cp I/O failure on copy $n" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM12/cp"
+T12="$TMP_ROOT/t12_copy_fail"
+mkdir -p "$T12/skills/preexisting"
+printf 'KEEP_PRE\n' > "$T12/skills/preexisting/SKILL.md"
+export SHIM12_COUNT="$TMP_ROOT/shim12_count"
+PATH="$SHIM12:$PATH" run_install --mode skills-only --target-dir "$T12"
+RB12="$(printf '%s\n' "$RUN_OUT" | grep -E "^(rm -f |cp )" || true)"
+eval "$RB12"
+LEFT12="$(find "$T12" -type f | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILURE RECOVERY REPORT"* && "$LEFT12" -eq 1 && "$(cat "$T12/skills/preexisting/SKILL.md")" == "KEEP_PRE" ]]; then
+  pass "T12: Rollback after simulated new-file copy failure preserves pre-existing files"
+else
+  fail "T12: Rollback after simulated new-file copy failure" "rc=$RUN_RC left=$LEFT12"
+fi
+
+# T13: Rollback after simulated replacement copy failure restores original file (POSIX-04 regression)
+T13="$TMP_ROOT/t13_replace_fail"
+run_install --mode skills-only --target-dir "$T13"
+SK13="$T13/skills/windows-python-powershell-env/SKILL.md"
+printf 'MODIFIED_13\n' > "$SK13"
+SHIM13="$TMP_ROOT/shim13"
+mkdir -p "$SHIM13"
+export REAL_CP
+cat > "$SHIM13/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+if [[ "$dest" == *"windows-python-powershell-env/SKILL.md" ]]; then
+  printf 'CORRUPTED_PARTIAL' > "$dest"
+  echo "Simulated cp failure during replacement" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM13/cp"
+PATH="$SHIM13:$PATH" run_install --mode skills-only --target-dir "$T13" --yes
+RB13="$(printf '%s\n' "$RUN_OUT" | grep -E "^(rm -f |cp )" || true)"
+if [[ -n "$RB13" ]]; then
+  eval "$RB13"
+fi
+if [[ $RUN_RC -ne 0 && -n "$RB13" && "$(cat "$SK13")" == "MODIFIED_13" ]]; then
+  pass "T13: Rollback after replacement copy failure restores original file"
+else
+  fail "T13: Rollback after replacement copy failure restores original file" "rc=$RUN_RC content=$(cat "$SK13")"
+fi
+
+# T14: Rollback after post-copy checksum mismatch preserves backup and restores (POSIX-04, P461-01 portable shim)
+SHIM14="$TMP_ROOT/shim14"
+mkdir -p "$SHIM14"
+export SHIM14_FLAG="$TMP_ROOT/shim14_seen_bak"
+export REAL_SHA256SUM REAL_SHASUM
+if [[ -n "$REAL_SHA256SUM" ]]; then
+  cat > "$SHIM14/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *".bak."* ]]; then
+  touch "$SHIM14_FLAG"
+elif [[ -f "$SHIM14_FLAG" && "$1" == *"/t14_hash_fail/skills/windows-python-powershell-env/SKILL.md" ]]; then
+  echo "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  $1"
+  exit 0
+fi
+exec "$REAL_SHA256SUM" "$@"
+EOF
+  chmod +x "$SHIM14/sha256sum"
+fi
+if [[ -n "$REAL_SHASUM" ]]; then
+  cat > "$SHIM14/shasum" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."* ]]; then
+  touch "$SHIM14_FLAG"
+elif [[ -f "$SHIM14_FLAG" && "$target" == *"/t14_hash_fail/skills/windows-python-powershell-env/SKILL.md" ]]; then
+  echo "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  $target"
+  exit 0
+fi
+exec "$REAL_SHASUM" "$@"
+EOF
+  chmod +x "$SHIM14/shasum"
+fi
+T14="$TMP_ROOT/t14_hash_fail"
+run_install --mode skills-only --target-dir "$T14"
+SK14="$T14/skills/windows-python-powershell-env/SKILL.md"
+printf 'MODIFIED_14\n' > "$SK14"
+PATH="$SHIM14:$PATH" run_install --mode skills-only --target-dir "$T14" --yes
+RB14="$(printf '%s\n' "$RUN_OUT" | grep -E "^cp " || true)"
+if [[ $RUN_RC -ne 0 && -n "$RB14" && "$RUN_OUT" == *"Post-copy hash mismatch"* ]]; then
+  eval "$RB14"
+  if [[ "$(cat "$SK14")" == "MODIFIED_14" ]]; then
+    pass "T14: Rollback after post-copy checksum mismatch restores backup (portable shim)"
+  else
+    fail "T14: Rollback after post-copy checksum mismatch restores backup" "restored=$(cat "$SK14")"
+  fi
+else
+  fail "T14: Rollback after post-copy checksum mismatch restores backup" "rc=$RUN_RC rb14=$RB14"
+fi
+
+# T15: Backup hash mismatch aborts before modifying destination (P461-01 portable shim)
+SHIM15="$TMP_ROOT/shim15"
+mkdir -p "$SHIM15"
+if [[ -n "$REAL_SHA256SUM" ]]; then
+  cat > "$SHIM15/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *".bak."* ]]; then
+  echo "0000000000000000000000000000000000000000000000000000000000000000  $1"
+  exit 0
+fi
+exec "$REAL_SHA256SUM" "$@"
+EOF
+  chmod +x "$SHIM15/sha256sum"
+fi
+if [[ -n "$REAL_SHASUM" ]]; then
+  cat > "$SHIM15/shasum" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."* ]]; then
+  echo "0000000000000000000000000000000000000000000000000000000000000000  $target"
+  exit 0
+fi
+exec "$REAL_SHASUM" "$@"
+EOF
+  chmod +x "$SHIM15/shasum"
+fi
+T15="$TMP_ROOT/t15_bak_hash_fail"
+run_install --mode skills-only --target-dir "$T15"
+SK15="$T15/skills/windows-python-powershell-env/SKILL.md"
+printf 'MODIFIED_15\n' > "$SK15"
+PATH="$SHIM15:$PATH" run_install --mode skills-only --target-dir "$T15" --yes
+if [[ $RUN_RC -ne 0 && "$(cat "$SK15")" == "MODIFIED_15" && "$RUN_OUT" == *"Backup creation or hash verification failed"* ]]; then
+  pass "T15: Backup hash mismatch aborts safely without modifying destination (portable shim)"
+else
+  fail "T15: Backup hash mismatch aborts safely" "rc=$RUN_RC"
+fi
+
+# T16: Pre-planted backup symlink rejected without overwriting outside file (POSIX-04 regression)
+T16="$TMP_ROOT/t16_bak_symlink"
+run_install --mode skills-only --target-dir "$T16"
+SK16="$T16/skills/windows-python-powershell-env/SKILL.md"
+printf 'MODIFIED_16\n' > "$SK16"
+OUTSIDE16="$TMP_ROOT/outside_bak_target.txt"
+printf 'DO_NOT_OVERWRITE\n' > "$OUTSIDE16"
+SHIM16="$TMP_ROOT/shim16"
+mkdir -p "$SHIM16"
+cat > "$SHIM16/date" <<'EOF'
+#!/usr/bin/env bash
+echo "20261126_120000"
+EOF
+chmod +x "$SHIM16/date"
+ln -s "$OUTSIDE16" "${SK16}.bak.20261126_120000"
+PATH="$SHIM16:$PATH" run_install --mode skills-only --target-dir "$T16" --yes
+if [[ $RUN_RC -ne 0 && "$(cat "$OUTSIDE16")" == "DO_NOT_OVERWRITE" && "$RUN_OUT" == *"Backup destination already exists or is a symlink"* ]]; then
+  pass "T16: Pre-planted backup symlink rejected safely"
+else
+  fail "T16: Pre-planted backup symlink rejected safely" "rc=$RUN_RC outside=$(cat "$OUTSIDE16")"
+fi
+
+# T17: Interactive y/y and EOF [y/N] prompt handling (POSIX-02 regression)
+T17="$TMP_ROOT/t17_interactive"
+run_install --mode skills-only --target-dir "$T17"
+SK17A="$T17/skills/continuous-learning/SKILL.md"
+SK17B="$T17/skills/windows-python-powershell-env/SKILL.md"
+printf 'MOD_17A\n' > "$SK17A"
+printf 'MOD_17B\n' > "$SK17B"
+set +e
+OUT17="$(printf 'y\ny\n' | "$INSTALLER" --mode skills-only --target-dir "$T17" 2>&1)"
+RC17=$?
+set -e
+REPLACED_17A="$(cat "$SK17A")"
+REPLACED_17B="$(cat "$SK17B")"
+printf 'MOD_17A_KEEP\n' > "$SK17A"
+set +e
+OUT17_EOF="$("$INSTALLER" --mode skills-only --target-dir "$T17" </dev/null 2>&1)"
+RC17_EOF=$?
+set -e
+if [[ $RC17 -eq 0 && "$REPLACED_17A" != "MOD_17A" && "$REPLACED_17B" != "MOD_17B" && "$(cat "$SK17A")" == "MOD_17A_KEEP" && $RC17_EOF -eq 0 && "$OUT17_EOF" == *"[SKIPPED]"* ]]; then
+  pass "T17: Interactive y/y replaces files and EOF defaults safely to skip"
+else
+  fail "T17: Interactive prompt handling" "rc17=$RC17 rc17_eof=$RC17_EOF"
+fi
+
+# T18: Special file (FIFO) rejected safely without hanging (POSIX-06 regression)
+T18="$TMP_ROOT/t18_fifo"
+mkdir -p "$T18/skills/windows-python-powershell-env"
+mkfifo "$T18/skills/windows-python-powershell-env/SKILL.md"
+run_install --mode skills-only --target-dir "$T18" --yes
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"not a regular file"* ]]; then
+  pass "T18: Special file (FIFO) destination rejected safely"
+else
+  fail "T18: Special file (FIFO) destination rejected safely" "rc=$RUN_RC"
+fi
+
+# T19: Interrupt / signal handling (SIGTERM during copy)
+SHIM19="$TMP_ROOT/shim19"
+mkdir -p "$SHIM19"
+export REAL_CP
+cat > "$SHIM19/cp" <<'EOF'
+#!/usr/bin/env bash
+COUNT_FILE="${SHIM19_COUNT}"
+n=0
+[[ -f "$COUNT_FILE" ]] && n=$(cat "$COUNT_FILE")
+n=$((n + 1))
+echo "$n" > "$COUNT_FILE"
+if [[ $n -eq 3 ]]; then
+  kill -TERM "$PPID"
+  sleep 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM19/cp"
+T19="$TMP_ROOT/t19_signal"
+export SHIM19_COUNT="$TMP_ROOT/shim19_count"
+set +e
+OUT19="$(PATH="$SHIM19:$PATH" "$INSTALLER" --mode skills-only --target-dir "$T19" 2>&1)"
+RC19=$?
+set -e
+if [[ $RC19 -eq 143 && "$OUT19" == *"FAILURE RECOVERY REPORT"* && "$OUT19" == *"Interrupted by signal TERM"* && "$OUT19" == *"rm -f "* ]]; then
+  pass "T19: SIGTERM interrupt triggers trap (exit=143) and prints recovery instructions"
+else
+  fail "T19: SIGTERM interrupt triggers trap" "rc=$RC19"
+fi
+
+# T20: shasum / Python hashlib fallback (when sha256sum unavailable) + SIGINT trap (exit=130)
+SHIM20="$TMP_ROOT/shim20"
+mkdir -p "$SHIM20"
+for bin_dir_cmd in bash python3 cp mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed; do
+  p="$(command -v "$bin_dir_cmd" || true)"
+  [[ -n "$p" ]] && ln -s "$p" "$SHIM20/$bin_dir_cmd"
+done
+T20A="$TMP_ROOT/t20_shasum"
+T20B="$TMP_ROOT/t20_pyhash"
+RC20A=0
+if [[ -n "$REAL_SHASUM" ]]; then
+  ln -s "$REAL_SHASUM" "$SHIM20/shasum"
+  set +e
+  OUT20A="$(PATH="$SHIM20" "$INSTALLER" --mode skills-only --target-dir "$T20A" 2>&1)"
+  RC20A=$?
+  set -e
+  rm -f "$SHIM20/shasum"
+else
+  echo "[INFO] T20A: shasum not present in PATH; skipping shasum-only fallback subcheck"
+fi
+set +e
+OUT20B="$(PATH="$SHIM20" "$INSTALLER" --mode skills-only --target-dir "$T20B" 2>&1)"
+RC20B=$?
+set -e
+# SIGINT trap check
+SHIM20_INT="$TMP_ROOT/shim20_int"
+mkdir -p "$SHIM20_INT"
+export REAL_CP
+cat > "$SHIM20_INT/cp" <<'EOF'
+#!/usr/bin/env bash
+COUNT_FILE="${SHIM20_INT_COUNT}"
+n=0
+[[ -f "$COUNT_FILE" ]] && n=$(cat "$COUNT_FILE")
+n=$((n + 1))
+echo "$n" > "$COUNT_FILE"
+if [[ $n -eq 2 ]]; then
+  kill -INT "$PPID"
+  sleep 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM20_INT/cp"
+export SHIM20_INT_COUNT="$TMP_ROOT/shim20_int_count"
+T20C="$TMP_ROOT/t20_sigint"
+set +e
+OUT20C="$(PATH="$SHIM20_INT:$PATH" "$INSTALLER" --mode skills-only --target-dir "$T20C" 2>&1)"
+RC20C=$?
+set -e
+if [[ $RC20A -eq 0 && $RC20B -eq 0 && -f "$T20B/skills/windows-python-powershell-env/SKILL.md" && $RC20C -eq 130 && "$OUT20C" == *"Interrupted by signal INT"* ]]; then
+  pass "T20: shasum/Python SHA-256 fallbacks and SIGINT trap (exit=130) work"
+else
+  fail "T20: shasum/Python SHA-256 fallbacks and SIGINT trap" "rc20a=$RC20A rc20b=$RC20B rc20c=$RC20C"
+fi
+
+# T21: New-file post-copy checksum mismatch records partial file in rollback (P461-05)
+SHIM21="$TMP_ROOT/shim21"
+mkdir -p "$SHIM21"
+export REAL_SHA256SUM REAL_SHASUM
+if [[ -n "$REAL_SHA256SUM" ]]; then
+  cat > "$SHIM21/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *"/t21_new_hash_fail/"* ]]; then
+  echo "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  $1"
+  exit 0
+fi
+exec "$REAL_SHA256SUM" "$@"
+EOF
+  chmod +x "$SHIM21/sha256sum"
+fi
+if [[ -n "$REAL_SHASUM" ]]; then
+  cat > "$SHIM21/shasum" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *"/t21_new_hash_fail/"* ]]; then
+  echo "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  $target"
+  exit 0
+fi
+exec "$REAL_SHASUM" "$@"
+EOF
+  chmod +x "$SHIM21/shasum"
+fi
+T21="$TMP_ROOT/t21_new_hash_fail"
+mkdir -p "$T21/skills/existing-keep"
+printf 'KEEP_T21\n' > "$T21/skills/existing-keep/SKILL.md"
+PATH="$SHIM21:$PATH" run_install --mode skills-only --target-dir "$T21"
+RB21="$(printf '%s\n' "$RUN_OUT" | grep -E "^rm -f " || true)"
+RB21_COUNT="$(printf '%s\n' "$RB21" | sed '/^$/d' | wc -l)"
+if [[ -n "$RB21" ]]; then
+  eval "$RB21"
+fi
+LEFT21="$(find "$T21" -type f | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Hash verification failed on newly created file"* && "$RUN_OUT" == *"FAILURE RECOVERY REPORT"* && "$RB21_COUNT" -eq 1 && "$LEFT21" -eq 1 && "$(cat "$T21/skills/existing-keep/SKILL.md")" == "KEEP_T21" ]]; then
+  pass "T21: New-file post-copy hash mismatch records partial file and rollback removes only it"
+else
+  fail "T21: New-file post-copy hash mismatch" "rc=$RUN_RC rb_count=$RB21_COUNT left=$LEFT21"
+fi
+
+# T22: New-file partial cp failure records partial file in rollback (P461-05)
+SHIM22="$TMP_ROOT/shim22"
+mkdir -p "$SHIM22"
+cat > "$SHIM22/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+printf 'PARTIAL_NEW_CORRUPT' > "$dest"
+echo "Simulated new-file cp I/O failure" >&2
+exit 1
+EOF
+chmod +x "$SHIM22/cp"
+T22="$TMP_ROOT/t22_new_cp_partial"
+PATH="$SHIM22:$PATH" run_install --mode skills-only --target-dir "$T22"
+RB22="$(printf '%s\n' "$RUN_OUT" | grep -E "^rm -f " || true)"
+if [[ -n "$RB22" ]]; then
+  eval "$RB22"
+fi
+LEFT22="$(find "$T22" -type f | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Copy failed while creating new file"* && -n "$RB22" && "$LEFT22" -eq 0 ]]; then
+  pass "T22: New-file partial cp failure records partial file and rollback cleans it up"
+else
+  fail "T22: New-file partial cp failure" "rc=$RUN_RC left=$LEFT22 rb22=$RB22"
+fi
+
+# T23: Empty HOME without --target-dir fails closed with exit=2 (P461-05)
+set +e
+OUT23="$(HOME="" "$INSTALLER" --dry-run --mode skills-only 2>&1)"
+RC23=$?
+set -e
+if [[ $RC23 -eq 2 && "$OUT23" == *"UNRESOLVED_PATH: HOME is unset"* && "$OUT23" == *"FAILURE RECOVERY REPORT"* && "$OUT23" != *"[PRE-FLIGHT]"* ]]; then
+  pass "T23: Empty HOME without --target-dir rejected cleanly (exit=2)"
+else
+  fail "T23: Empty HOME without --target-dir" "rc=$RC23"
+fi
+
+# T24: Directory at destination file path (-d dest) rejected safely (P461-05)
+T24="$TMP_ROOT/t24_dir_at_dest"
+mkdir -p "$T24/skills/windows-python-powershell-env/SKILL.md"
+printf 'SENTINEL_DIR_KEEP\n' > "$T24/skills/windows-python-powershell-env/SKILL.md/keep.txt"
+run_install --mode skills-only --target-dir "$T24" --yes
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"directory exists where file expected"* && "$(cat "$T24/skills/windows-python-powershell-env/SKILL.md/keep.txt")" == "SENTINEL_DIR_KEEP" ]]; then
+  pass "T24: Directory existing at destination file path rejected without mutation"
+else
+  fail "T24: Directory existing at destination file path" "rc=$RUN_RC"
+fi
+
+# T25: BACKUP_CREATE failure aborts before modifying destination (P461-05)
+T25="$TMP_ROOT/t25_backup_create_fail"
+run_install --mode skills-only --target-dir "$T25"
+SK25="$T25/skills/windows-python-powershell-env/SKILL.md"
+printf 'MODIFIED_25\n' > "$SK25"
+SHIM25="$TMP_ROOT/shim25"
+mkdir -p "$SHIM25"
+cat > "$SHIM25/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+if [[ "$dest" == *".bak."* ]]; then
+  echo "Simulated backup cp failure" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM25/cp"
+PATH="$SHIM25:$PATH" run_install --mode skills-only --target-dir "$T25" --yes
+BAK25_COUNT="$(find "$T25/skills/windows-python-powershell-env" -name '*.bak.*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Backup creation failed"* && "$RUN_OUT" == *"FAILED BACKUP_CREATE"* && "$(cat "$SK25")" == "MODIFIED_25" && "$BAK25_COUNT" -eq 0 ]]; then
+  pass "T25: BACKUP_CREATE failure aborts safely without touching destination"
+else
+  fail "T25: BACKUP_CREATE failure" "rc=$RUN_RC baks=$BAK25_COUNT"
+fi
+
+# T26: Malformed checksum digest and checksum command failure fail closed (P461-01 / Task A)
+SHIM26A="$TMP_ROOT/shim26a"
+mkdir -p "$SHIM26A"
+cat > "$SHIM26A/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+echo "NOT_A_VALID_HEX_DIGEST  $1"
+EOF
+cat > "$SHIM26A/shasum" <<'EOF'
+#!/usr/bin/env bash
+echo "NOT_A_VALID_HEX_DIGEST  ${!#}"
+EOF
+chmod +x "$SHIM26A/sha256sum" "$SHIM26A/shasum"
+T26A="$TMP_ROOT/t26a_malformed_hash"
+PATH="$SHIM26A:$PATH" run_install --mode skills-only --target-dir "$T26A"
+RC26A=$RUN_RC; OUT26A="$RUN_OUT"
+
+SHIM26B="$TMP_ROOT/shim26b"
+mkdir -p "$SHIM26B"
+cat > "$SHIM26B/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+echo "Simulated checksum binary failure" >&2
+exit 1
+EOF
+cat > "$SHIM26B/shasum" <<'EOF'
+#!/usr/bin/env bash
+echo "Simulated checksum binary failure" >&2
+exit 1
+EOF
+chmod +x "$SHIM26B/sha256sum" "$SHIM26B/shasum"
+T26B="$TMP_ROOT/t26b_cmd_fail"
+PATH="$SHIM26B:$PATH" run_install --mode skills-only --target-dir "$T26B"
+RC26B=$RUN_RC; OUT26B="$RUN_OUT"
+if [[ $RC26A -ne 0 && "$OUT26A" == *"Failed to compute valid SHA-256 digest"* && ! -e "$T26A" && $RC26B -ne 0 && "$OUT26B" == *"Simulated checksum binary failure"* && ! -e "$T26B" ]]; then
+  pass "T26: Malformed digest and checksum command failure fail closed"
+else
+  fail "T26: Malformed digest and checksum command failure" "rc26a=$RC26A rc26b=$RC26B"
+fi
+
+# T27: shasum -a 256 shim path with sha256sum hidden from PATH (P461-01 macOS-style checksum path)
+if [[ -n "$REAL_SHASUM" ]]; then
+  SHIM27="$TMP_ROOT/shim27"
+  mkdir -p "$SHIM27"
+  for bin_dir_cmd in bash python3 cp mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed grep; do
+    p="$(command -v "$bin_dir_cmd" || true)"
+    [[ -n "$p" ]] && ln -s "$p" "$SHIM27/$bin_dir_cmd"
+  done
+  export SHIM27_FLAG="$TMP_ROOT/shim27_seen_bak"
+  cat > "$SHIM27/shasum" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."* ]]; then
+  touch "$SHIM27_FLAG"
+elif [[ -f "$SHIM27_FLAG" && "$target" == *"/t27_shasum_shim/skills/windows-python-powershell-env/SKILL.md" ]]; then
+  echo "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  $target"
+  exit 0
+fi
+exec "$REAL_SHASUM" "$@"
+EOF
+  chmod +x "$SHIM27/shasum"
+  T27="$TMP_ROOT/t27_shasum_shim"
+  PATH="$SHIM27" run_install --mode skills-only --target-dir "$T27"
+  SK27="$T27/skills/windows-python-powershell-env/SKILL.md"
+  printf 'MODIFIED_27\n' > "$SK27"
+  PATH="$SHIM27" run_install --mode skills-only --target-dir "$T27" --yes
+  RB27="$(printf '%s\n' "$RUN_OUT" | grep -E "^cp " || true)"
+  if [[ $RUN_RC -ne 0 && -n "$RB27" && "$RUN_OUT" == *"Post-copy hash mismatch"* ]]; then
+    eval "$RB27"
+    if [[ "$(cat "$SK27")" == "MODIFIED_27" ]]; then
+      pass "T27: shasum -a 256 mismatch shim detects error and restores backup"
+    else
+      fail "T27: shasum -a 256 mismatch shim" "restored=$(cat "$SK27")"
+    fi
+  else
+    fail "T27: shasum -a 256 mismatch shim" "rc=$RUN_RC rb27=$RB27"
+  fi
+else
+  echo "[INFO] T27: shasum not present in PATH; skipping shasum-only shim test"
+fi
+
+# T28: P461-02 enumeration producer failure & malformed/unterminated output fail closed
+REAL_PY="$(command -v python3 || command -v python)"
+export REAL_PY
+SHIM28A="$TMP_ROOT/shim28a"
+mkdir -p "$SHIM28A"
+cat > "$SHIM28A/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == "-c" && "$2" == *"os.walk"* ]]; then
+  echo "Simulated Python enumeration crash" >&2
+  exit 1
+fi
+exec "$REAL_PY" "$@"
+EOF
+chmod +x "$SHIM28A/python3"
+T28A="$TMP_ROOT/t28a_enum_crash"
+mkdir -p "$T28A/skills/preexisting"
+printf 'KEEP_28A\n' > "$T28A/skills/preexisting/SKILL.md"
+PATH="$SHIM28A:$PATH" run_install --mode skills-only --target-dir "$T28A"
+RC28A=$RUN_RC; OUT28A="$RUN_OUT"
+
+SHIM28B="$TMP_ROOT/shim28b"
+mkdir -p "$SHIM28B"
+cat > "$SHIM28B/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == "-c" && "$2" == *"os.walk"* ]]; then
+  printf '/nonexistent/malformed_no_nul'
+  exit 0
+fi
+exec "$REAL_PY" "$@"
+EOF
+chmod +x "$SHIM28B/python3"
+T28B="$TMP_ROOT/t28b_enum_malformed"
+PATH="$SHIM28B:$PATH" run_install --mode skills-only --target-dir "$T28B"
+RC28B=$RUN_RC; OUT28B="$RUN_OUT"
+
+SHIM28C="$TMP_ROOT/shim28c"
+mkdir -p "$SHIM28C"
+cat > "$SHIM28C/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == "-c" && "$2" == *"os.walk"* ]]; then
+  base="$4"
+  printf 'P:%s\0P:%s\0' "$base/ml-nlp-eval-integrity/SKILL.md" "$base/nlp-span-coreference-qa/SKILL.md"
+  exit 1
+fi
+exec "$REAL_PY" "$@"
+EOF
+chmod +x "$SHIM28C/python3"
+T28C="$TMP_ROOT/t28c_partial_stream"
+mkdir -p "$T28C/skills/preexisting"
+printf 'KEEP_28C\n' > "$T28C/skills/preexisting/SKILL.md"
+PATH="$SHIM28C:$PATH" run_install --mode skills-only --target-dir "$T28C"
+RC28C=$RUN_RC; OUT28C="$RUN_OUT"
+RB28C="$(printf '%s\n' "$OUT28C" | grep -E "^rm -f " || true)"
+[[ -n "$RB28C" ]] && eval "$RB28C"
+LEFT28C="$(find "$T28C" -type f | wc -l)"
+if [[ $RC28A -ne 0 && "$OUT28A" == *"terminated prematurely"* && "$(cat "$T28A/skills/preexisting/SKILL.md")" == "KEEP_28A" && \
+      $RC28B -ne 0 && "$OUT28B" == *"terminated prematurely"* && ! -e "$T28B" && \
+      $RC28C -ne 0 && "$OUT28C" == *"terminated prematurely"* && -n "$RB28C" && "$LEFT28C" -eq 1 && "$(cat "$T28C/skills/preexisting/SKILL.md")" == "KEEP_28C" ]]; then
+  pass "T28: Enumeration crash, malformed output, and partial stream fail closed with rollback"
+else
+  fail "T28: Enumeration crash, malformed output, and partial stream" "rcs=$RC28A,$RC28B,$RC28C left28c=$LEFT28C"
+fi
+
+# T29: P461-02 TOCTOU source file removal between preflight and map_tree fails closed
+SHIM29="$TMP_ROOT/shim29"
+mkdir -p "$SHIM29"
+export REPO_COPY
+cat > "$SHIM29/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *"validate_package.py"* ]]; then
+  "$REAL_PY" "$@"
+  rc=$?
+  rm -f "$REPO_COPY/skills/windows-python-powershell-env/SKILL.md"
+  exit $rc
+fi
+exec "$REAL_PY" "$@"
+EOF
+chmod +x "$SHIM29/python3"
+T29="$TMP_ROOT/t29_toctou_delete"
+PATH="$SHIM29:$PATH" run_install --mode skills-only --target-dir "$T29"
+cp "$REPO_SRC/skills/windows-python-powershell-env/SKILL.md" "$REPO_COPY/skills/windows-python-powershell-env/SKILL.md"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Source tree changed after preflight"* && ! -e "$T29" ]]; then
+  pass "T29: TOCTOU source file removal between preflight and map_tree fails closed"
+else
+  fail "T29: TOCTOU source file removal" "rc=$RUN_RC"
+fi
+
+# T30: P461-02 unreadable source directory (chmod 000 after preflight) fails closed
+SHIM30="$TMP_ROOT/shim30"
+mkdir -p "$SHIM30"
+cat > "$SHIM30/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *"validate_package.py"* ]]; then
+  "$REAL_PY" "$@"
+  rc=$?
+  chmod 000 "$REPO_COPY/skills/windows-python-powershell-env"
+  exit $rc
+fi
+exec "$REAL_PY" "$@"
+EOF
+chmod +x "$SHIM30/python3"
+T30="$TMP_ROOT/t30_chmod000"
+PATH="$SHIM30:$PATH" run_install --mode skills-only --target-dir "$T30"
+chmod 755 "$REPO_COPY/skills/windows-python-powershell-env"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Source file enumeration failed"* && ! -e "$T30" ]]; then
+  pass "T30: Unreadable source subdirectory during enumeration fails closed"
+else
+  fail "T30: Unreadable source subdirectory during enumeration" "rc=$RUN_RC"
+fi
+
+echo ""
+echo "POSIX_INSTALLER_TEST_SUMMARY: passed=$PASSED failed=$FAILED"
+[[ $FAILED -eq 0 ]]

@@ -15,6 +15,22 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `PROMPTS_CATALOG.md`
 - `.gitignore`
 - `PHASE_3_IMPLEMENTATION_REPORT.md`
+- `PHASE_3_1_HARDENING_REPORT.md`
+- `PHASE_4_6_POSIX_VERIFICATION_REPORT.md`
+- `PHASE_4_6_TEST_RESULTS.md`
+- `PHASE_4_6_1_CLOSEOUT_REPORT.md`
+- `PHASE_4_6_1_TEST_RESULTS.md`
+- `PHASE_4_7_REMEDIATION_REPORT.md`
+- `PHASE_4_7_TEST_RESULTS.md`
+- `PHASE_4_7_RELEASE_READINESS.md`
+- `PHASE_4_7_1_ADVERSARIAL_AUDIT.md`
+- `PHASE_4_7_1_TEST_RESULTS.md`
+- `FINAL_COMPLETION_REPORT.md`
+- `FINAL_SECURITY_AUDIT.md`
+- `FINAL_TEST_RESULTS.md`
+- `FINAL_RELEASE_READINESS.md`
+- `FINAL_PACKAGE_INVENTORY.md`
+- `FINAL_KNOWN_LIMITATIONS.md`
 
 ## Plugins (`2`)
 - `plugins/continuous-learning/plugin.json`
@@ -70,8 +86,10 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `examples/learning_index.example.md`
 - `examples/learning_history.example.md`
 
-## Scripts (`4`)
+## Scripts (`6`)
 - `scripts/validate_package.py`
 - `scripts/test_validate_package.py`
+- `scripts/test_installer.ps1`
+- `scripts/test_installer.sh`
 - `scripts/install.ps1`
 - `scripts/install.sh`
