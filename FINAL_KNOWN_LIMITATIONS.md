@@ -22,3 +22,12 @@
 4. **Windows Unprivileged File Symlinks:** Standard unprivileged Windows accounts test directory junctions (`Path-05`) rather than file symlinks; `install.ps1` checks `ReparsePoint` identically on both.
 5. **No Automated Archive Builder (Task I):** Repository ships as a `MANIFEST.md`-validated Git tree rather than a generated `.zip` or PyPI wheel.
 6. **Incomplete Post-`P-GOV-001` `self` Regression & Context-Budget Eviction:** Documented in [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md#3-context-budget-eviction--compliance-dependencies).
+
+---
+
+## 3. Final Release Gate Additions (2026-11-27 — `GLS-FINAL-ENGINEERING-COMPLETION-005`)
+
+1. **GitHub Actions CI Live Execution (`NOT-TESTED`):** [.github/workflows/ci.yml](./.github/workflows/ci.yml) (`permissions: contents: read`, `timeout-minutes: 15`) is `IMPLEMENTED` and `STATICALLY-REVIEWED`, but live runner execution on GitHub has not occurred yet because local changes await maintainer commit/push approval.
+2. **Pre-Copy Staging Collision in `scripts/install.sh` (`STATICALLY-REVIEWED`):** Pre-copy `${backup_path}.tmp.$$.${RANDOM:-0}` / `${dest}.tmp.$$.${RANDOM:-0}` collision checks (`[[ -e ... || -L ... ]]`) rely on static review (`$$` + `$RANDOM` are chosen at runtime), whereas mid-staging destination backup collision (`SH-MID-BACKUP-COLLISION`) and Windows staging-path collision (`PS-STAGING-COLLISION`) are `RUNTIME-TESTED`.
+3. **Rename Atomicity Scope (`ACCEPTED-RISK`):** Same-directory `Move-Item` / `mv` promotions require target parents to remain on the same filesystem without hostile concurrent races; cross-filesystem or power-loss fsync transactions are out of scope for shell installers.
+4. **Evidence Taxonomy Distinction:** Static validator assertions (`V-12`, comment-stripped in [scripts/validate_package.py](./scripts/validate_package.py)) verify structural presence (`STATICALLY-REVIEWED`); transaction correctness is evidenced separately by `34` PowerShell and `41` POSIX isolated runtime tests (`RUNTIME-TESTED`).

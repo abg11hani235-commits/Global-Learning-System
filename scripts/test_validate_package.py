@@ -400,6 +400,78 @@ class ValidatorTestSuite(unittest.TestCase):
             finally:
                 tmp.cleanup()
 
+    def test_33_unsafe_mkdir_p_in_posix_installer_rejected(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            sh = pkg / "scripts" / "install.sh"
+            sh.write_text(sh.read_text(encoding="utf-8") + "\nmkdir -p \"$TARGET_DIR\"\n", encoding="utf-8")
+            rep = vp.validate_package(pkg)
+            self.assertTrue(any(f.check == "V-12" and f.level == "ERROR" and "mkdir -p" in f.message for f in rep.findings))
+        finally:
+            tmp.cleanup()
+
+    def test_34_missing_transaction_tracking_in_ps_installer_rejected(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            ps1 = pkg / "scripts" / "install.ps1"
+            ps1.write_text(ps1.read_text(encoding="utf-8").replace("BackupPairs", "DisabledPairs"), encoding="utf-8")
+            rep = vp.validate_package(pkg)
+            self.assertTrue(any(f.check == "V-12" and f.level == "ERROR" and "BackupPairs" in f.message for f in rep.findings))
+        finally:
+            tmp.cleanup()
+
+    def test_35_comment_only_v12_tokens_rejected_ps(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            ps1 = pkg / "scripts" / "install.ps1"
+            ps1.write_text(
+                "<#\n"
+                "$Mode $DryRun $TargetDir $Yes .bak. Assert-NoReparseChain finally\n"
+                "CreatedFiles BackupPairs Get-FileHash MANIFEST.md\n"
+                "learning_index.md learning_history.md project_profiles.md\n"
+                "function Assert-NoReparseChain {} function Invoke-SafeStagingCleanup {}\n"
+                "function Add-TrackedCreatedFile {} finally { $script:CreatedFiles $script:BackupPairs }\n"
+                "#>\n"
+                "# Dummy commented-out installer\n"
+                "Write-Host 'no-op'\n",
+                encoding="utf-8",
+            )
+            rep = vp.validate_package(pkg)
+            self.assertTrue(any(f.check == "V-12" and f.level == "ERROR" for f in rep.findings))
+        finally:
+            tmp.cleanup()
+
+    def test_36_comment_only_v12_tokens_rejected_sh(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            sh = pkg / "scripts" / "install.sh"
+            sh.write_text(
+                "#!/usr/bin/env bash\n"
+                "# --mode --dry-run --target-dir --yes .bak. assert_no_symlink_chain\n"
+                "# trap CREATED_FILES BACKUP_DESTS sha256_file MANIFEST.md DONE\n"
+                "# learning_index.md learning_history.md project_profiles.md\n"
+                "# assert_no_symlink_chain() cleanup_staging_backup() add_created_file()\n"
+                "# trap on_exit EXIT CREATED_FILES+= BACKUP_DESTS+=\n"
+                "echo 'no-op'\n",
+                encoding="utf-8",
+            )
+            rep = vp.validate_package(pkg)
+            self.assertTrue(any(f.check == "V-12" and f.level == "ERROR" for f in rep.findings))
+        finally:
+            tmp.cleanup()
+
+    def test_37_duplicate_manifest_entry_rejected(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            manifest = pkg / "MANIFEST.md"
+            manifest.write_text(manifest.read_text(encoding="utf-8") + "\n- `README.md`\n", encoding="utf-8")
+            rep = vp.validate_package(pkg)
+            self.assertTrue(
+                any(f.check == "V-01" and f.level == "ERROR" and "Duplicate manifest entry" in f.message for f in rep.findings)
+            )
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

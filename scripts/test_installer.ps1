@@ -323,6 +323,257 @@ function global:Get-Date {
         Assert-True -Cond ($r8.Exit -ne 0 -and ($r8.Output -match "Backup destination already exists or is unsafe") -and (Get-Content $f8BakPath -Raw).Trim() -eq "EXISTING_BAK") -Name "Fail-08: Pre-existing backup file collision rejected safely" -Detail "exit=$($r8.Exit)"
     }
 
+    # --- PS-PARTIAL-NEW: Partial write during new-file copy tracked and cleaned by emitted recovery ---
+    $pnTarget = Join-Path $TmpRoot "ps_partial_new"
+    $pnKeep = Join-Path $pnTarget "skills\pre-existing\SKILL.md"
+    New-Item -ItemType Directory -Path (Split-Path $pnKeep -Parent) -Force | Out-Null
+    Set-Content -Path $pnKeep -Value "PRE_EXISTING_EXACT" -Encoding UTF8
+    $pnKeepHash = (Get-FileHash -LiteralPath $pnKeep -Algorithm SHA256).Hash
+    $pnPrelude = @'
+function global:Copy-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    [System.IO.File]::WriteAllText($Destination, "PARTIAL_NEW_BYTES")
+    throw "Simulated partial new-file write error"
+}
+'@
+    $rPn = Invoke-ShadowedInstall -Prelude $pnPrelude -Target $pnTarget
+    $pnRb = @($rPn.Output -split "`r?`n" | Where-Object { $_ -match '^Remove-Item -LiteralPath ' })
+    foreach ($rl in $pnRb) { Invoke-Expression $rl }
+    $pnCanonKeep = [System.IO.Path]::GetFullPath($pnKeep)
+    $pnLeft = @(Get-ChildItem -Path $pnTarget -Recurse -File | Where-Object { [System.IO.Path]::GetFullPath($_.FullName) -ne $pnCanonKeep })
+    $pnKeepAfterHash = (Get-FileHash -LiteralPath $pnKeep -Algorithm SHA256).Hash
+    Assert-True -Cond ($rPn.Exit -ne 0 -and ($rPn.Output -match "FAILED STAGE_COPY") -and $pnRb.Count -eq 1 -and $pnLeft.Count -eq 0 -and $pnKeepAfterHash -eq $pnKeepHash) -Name "PS-PARTIAL-NEW: Partial new-file write tracked and removed while preserving pre-existing files" -Detail "exit=$($rPn.Exit) rb=$($pnRb.Count) left=$($pnLeft.Count)"
+
+    # --- PS-PARTIAL-REPLACE: Verified backup emitted when replacement Copy-Item partially overwrites & throws ---
+    $prTarget = New-SeededSkillsTarget -Name "ps_partial_replace"
+    $prSkill = Join-Path $prTarget "skills\windows-python-powershell-env\SKILL.md"
+    $prOrigHash = (Get-FileHash -LiteralPath $prSkill -Algorithm SHA256).Hash
+    $prPrelude = @'
+function global:Copy-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    if ($Force -and $Destination -like '*windows-python-powershell-env\SKILL.md') {
+        [System.IO.File]::WriteAllText($Destination, "CORRUPTED_PARTIAL_REPLACE")
+        throw "Simulated partial replacement write failure"
+    }
+    Microsoft.PowerShell.Management\Copy-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force
+}
+'@
+    $rPr = Invoke-ShadowedInstall -Prelude $prPrelude -Target $prTarget -UseYes
+    $prRb = @($rPr.Output -split "`r?`n" | Where-Object { $_ -match '^Copy-Item -LiteralPath ' })
+    foreach ($rl in $prRb) { Invoke-Expression $rl }
+    $prRestoredHash = (Get-FileHash -LiteralPath $prSkill -Algorithm SHA256).Hash
+    Assert-True -Cond ($rPr.Exit -ne 0 -and ($rPr.Output -match "BACKUP_VERIFIED") -and ($rPr.Output -match "REPLACEMENT_STARTED") -and ($rPr.Output -match "FAILED REPLACE_COPY") -and $prRb.Count -eq 1 -and $prRestoredHash -eq $prOrigHash) -Name "PS-PARTIAL-REPLACE: Partial replacement failure emits verified backup restore and recovers exact bytes" -Detail "exit=$($rPr.Exit) rb=$($prRb.Count)"
+
+    # --- PS-PARTIAL-BACKUP: Partial backup write cleaned up & reported without modifying destination ---
+    $pbTarget = New-SeededSkillsTarget -Name "ps_partial_backup"
+    $pbSkill = Join-Path $pbTarget "skills\windows-python-powershell-env\SKILL.md"
+    $pbOrigHash = (Get-FileHash -LiteralPath $pbSkill -Algorithm SHA256).Hash
+    $pbPrelude = @'
+function global:Copy-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    if ($Destination -like '*.bak.*.tmp.*') {
+        [System.IO.File]::WriteAllText($Destination, "PARTIAL_BACKUP_BYTES")
+        throw "Simulated partial backup I/O failure"
+    }
+    Microsoft.PowerShell.Management\Copy-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force
+}
+'@
+    $rPb = Invoke-ShadowedInstall -Prelude $pbPrelude -Target $pbTarget -UseYes
+    $pbBaks = @(Get-ChildItem -Path (Split-Path $pbSkill -Parent) -Filter "SKILL.md.bak*").Count
+    Assert-True -Cond ($rPb.Exit -ne 0 -and ($rPb.Output -match "FAILED BACKUP_CREATE") -and ($rPb.Output -match "CLEANED_STAGING_BACKUP") -and $pbBaks -eq 0 -and ((Get-FileHash -LiteralPath $pbSkill -Algorithm SHA256).Hash -eq $pbOrigHash)) -Name "PS-PARTIAL-BACKUP: Partial backup write cleaned and reported with destination untouched" -Detail "exit=$($rPb.Exit) baks=$pbBaks"
+
+    # --- PS-BACKUP-HASH: Backup hash mismatch cleans staging backup & leaves destination untouched ---
+    $bhTarget = New-SeededSkillsTarget -Name "ps_backup_hash_clean"
+    $bhSkill = Join-Path $bhTarget "skills\windows-python-powershell-env\SKILL.md"
+    $bhOrigHash = (Get-FileHash -LiteralPath $bhSkill -Algorithm SHA256).Hash
+    $bhPrelude = @'
+Import-Module Microsoft.PowerShell.Utility
+function global:Get-FileHash {
+    param([string]$LiteralPath, [string]$Algorithm = 'SHA256')
+    if ($LiteralPath -like '*.bak.*') { return [pscustomobject]@{ Hash = ('0' * 64) } }
+    Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm $Algorithm
+}
+'@
+    $rBh = Invoke-ShadowedInstall -Prelude $bhPrelude -Target $bhTarget -UseYes
+    $bhBaks = @(Get-ChildItem -Path (Split-Path $bhSkill -Parent) -Filter "SKILL.md.bak*").Count
+    Assert-True -Cond ($rBh.Exit -ne 0 -and ($rBh.Output -match "FAILED BACKUP_HASH") -and ($rBh.Output -match "CLEANED_STAGING_BACKUP") -and $bhBaks -eq 0 -and ((Get-FileHash -LiteralPath $bhSkill -Algorithm SHA256).Hash -eq $bhOrigHash)) -Name "PS-BACKUP-HASH: Backup hash mismatch cleans staging backup and leaves destination untouched" -Detail "exit=$($rBh.Exit) baks=$bhBaks"
+
+    # --- PS-SOURCE-PARITY: Source tree mutation after preflight fails closed in install.ps1 ---
+    $spRepo = Join-Path $TmpRoot "sp_repo"
+    $spTarget = Join-Path $TmpRoot "ps_source_parity"
+    New-Item -ItemType Directory -Path $spRepo -Force | Out-Null
+    Get-ChildItem -LiteralPath $RepoRoot -Force | Where-Object { $_.Name -ne ".git" } | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $spRepo $_.Name) -Recurse -Force
+    }
+    $spInst = Join-Path $spRepo "scripts\install.ps1"
+    $spSkillsDir = (Get-Item -LiteralPath (Join-Path $spRepo "skills")).FullName
+    $spVictim = Join-Path $spSkillsDir "windows-python-powershell-env\SKILL.md"
+    $spRunCmd = @"
+`$ErrorActionPreference = 'Stop'
+`$global:TriggeredSp = `$false
+function global:Get-ChildItem {
+    param([string]`$LiteralPath, [string]`$Path, [switch]`$Force, [switch]`$Recurse, [switch]`$File, [string]`$Filter)
+    if (-not `$global:TriggeredSp -and `$LiteralPath -like '*\sp_repo\skills') {
+        `$global:TriggeredSp = `$true
+        Microsoft.PowerShell.Management\Remove-Item -LiteralPath '$spVictim' -Force
+    }
+    Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
+}
+& '$spInst' -Mode skills-only -TargetDir '$spTarget'
+"@
+    $spEnc = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($spRunCmd))
+    $spOut = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $spEnc 2>&1) | Out-String
+    $spExit = $LASTEXITCODE
+    Assert-True -Cond ($spExit -ne 0 -and ($spOut -match "changed after preflight validation") -and -not (Test-Path -LiteralPath $spTarget)) -Name "PS-SOURCE-PARITY: Post-preflight source removal fails closed without creating target" -Detail "exit=$spExit"
+
+    # --- PS-CLEANUP-FAIL: Staging backup cleanup failure is reported rather than hidden (DEFECT-01) ---
+    $cfTarget = New-SeededSkillsTarget -Name "ps_cleanup_fail"
+    $cfSkill = Join-Path $cfTarget "skills\windows-python-powershell-env\SKILL.md"
+    $cfOrigHash = (Get-FileHash -LiteralPath $cfSkill -Algorithm SHA256).Hash
+    $cfUnrelated = Join-Path $cfTarget "skills\custom-keep\SKILL.md"
+    New-Item -ItemType Directory -Path (Split-Path $cfUnrelated -Parent) -Force | Out-Null
+    Set-Content -Path $cfUnrelated -Value "KEEP_UNRELATED_PS" -Encoding UTF8
+    $cfUnrelatedHash = (Get-FileHash -LiteralPath $cfUnrelated -Algorithm SHA256).Hash
+    $cfPrelude = @'
+function global:Copy-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    if ($Destination -like '*.bak.*.tmp.*') {
+        [System.IO.File]::WriteAllText($Destination, "PARTIAL_STAGING_CLEANUP_FAIL")
+        throw "Simulated partial backup write before cleanup failure"
+    }
+    Microsoft.PowerShell.Management\Copy-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force
+}
+function global:Remove-Item {
+    param([string]$LiteralPath, [switch]$Force, [switch]$Recurse)
+    if ($LiteralPath -like '*.bak.*.tmp.*') {
+        throw "Simulated cleanup permission denial"
+    }
+    Microsoft.PowerShell.Management\Remove-Item @PSBoundParameters
+}
+'@
+    $rCf = Invoke-ShadowedInstall -Prelude $cfPrelude -Target $cfTarget -UseYes
+    $cfStaging = @(Get-ChildItem -Path (Split-Path $cfSkill -Parent) -Filter "SKILL.md.bak.*.tmp.*")
+    $cfRb = @($rCf.Output -split "`r?`n" | Where-Object { $_ -match '^Remove-Item -LiteralPath ' })
+    $cfHasCleanClaim = ($rCf.Output -match "CLEANED_STAGING_BACKUP")
+    $cfHasFailOp = ($rCf.Output -match "FAILED CLEANUP_STAGING_BACKUP")
+    $cfStagingContentOk = ($cfStaging.Count -eq 1) -and ([System.IO.File]::ReadAllText($cfStaging[0].FullName) -eq "PARTIAL_STAGING_CLEANUP_FAIL")
+    foreach ($rl in $cfRb) { Invoke-Expression $rl }
+    $cfBaksAfter = @(Get-ChildItem -Path (Split-Path $cfSkill -Parent) -Filter "SKILL.md.bak*").Count
+    Assert-True -Cond ($rCf.Exit -ne 0 -and $cfStagingContentOk -and (-not $cfHasCleanClaim) -and $cfHasFailOp -and $cfRb.Count -eq 1 -and $cfBaksAfter -eq 0 -and ((Get-FileHash -LiteralPath $cfSkill -Algorithm SHA256).Hash -eq $cfOrigHash) -and ((Get-FileHash -LiteralPath $cfUnrelated -Algorithm SHA256).Hash -eq $cfUnrelatedHash)) -Name "PS-CLEANUP-FAIL: Failed staging backup cleanup preserves file, reports FAILED CLEANUP_STAGING_BACKUP, and emits recovery" -Detail "exit=$($rCf.Exit) staging=$($cfStaging.Count) rb=$($cfRb.Count) cleanClaim=$cfHasCleanClaim failOp=$cfHasFailOp"
+
+    # --- PS-BACKUP-PROMOTE-FAIL: Move-Item promotion failure cleans staging backup & leaves dest intact ---
+    $bpTarget = New-SeededSkillsTarget -Name "ps_bak_promote_fail"
+    $bpSkill = Join-Path $bpTarget "skills\windows-python-powershell-env\SKILL.md"
+    $bpOrigHash = (Get-FileHash -LiteralPath $bpSkill -Algorithm SHA256).Hash
+    $bpPrelude = @'
+function global:Move-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    if ($LiteralPath -like '*.bak.*.tmp.*') {
+        throw "Simulated backup promotion Move-Item failure"
+    }
+    Microsoft.PowerShell.Management\Move-Item @PSBoundParameters
+}
+'@
+    $rBp = Invoke-ShadowedInstall -Prelude $bpPrelude -Target $bpTarget -UseYes
+    $bpBaks = @(Get-ChildItem -Path (Split-Path $bpSkill -Parent) -Filter "SKILL.md.bak*").Count
+    Assert-True -Cond ($rBp.Exit -ne 0 -and ($rBp.Output -match "FAILED BACKUP_CREATE") -and ($rBp.Output -match "CLEANED_STAGING_BACKUP") -and $bpBaks -eq 0 -and ((Get-FileHash -LiteralPath $bpSkill -Algorithm SHA256).Hash -eq $bpOrigHash)) -Name "PS-BACKUP-PROMOTE-FAIL: Backup promotion failure cleans staging backup and leaves destination untouched" -Detail "exit=$($rBp.Exit) baks=$bpBaks"
+
+    # --- PS-CLEANUP-SILENT-FAIL: Remove-Item returning success without deleting still fails closed & tracks recovery ---
+    $csTarget = New-SeededSkillsTarget -Name "ps_cleanup_silent_fail"
+    $csSkill = Join-Path $csTarget "skills\windows-python-powershell-env\SKILL.md"
+    $csOrigHash = (Get-FileHash -LiteralPath $csSkill -Algorithm SHA256).Hash
+    $csPrelude = @'
+function global:Copy-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    if ($Destination -like '*.bak.*.tmp.*') {
+        [System.IO.File]::WriteAllText($Destination, "PARTIAL_SILENT_REMOVE")
+        throw "Simulated partial backup write before silent Remove-Item no-op"
+    }
+    Microsoft.PowerShell.Management\Copy-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force
+}
+function global:Remove-Item {
+    param([string]$LiteralPath, [switch]$Force, [switch]$Recurse)
+    if ($LiteralPath -like '*.bak.*.tmp.*') {
+        return
+    }
+    Microsoft.PowerShell.Management\Remove-Item @PSBoundParameters
+}
+'@
+    $rCs = Invoke-ShadowedInstall -Prelude $csPrelude -Target $csTarget -UseYes
+    $csStaging = @(Get-ChildItem -Path (Split-Path $csSkill -Parent) -Filter "SKILL.md.bak.*.tmp.*")
+    $csRb = @($rCs.Output -split "`r?`n" | Where-Object { $_ -match '^Remove-Item -LiteralPath ' })
+    $csContentOk = ($csStaging.Count -eq 1) -and ([System.IO.File]::ReadAllText($csStaging[0].FullName) -eq "PARTIAL_SILENT_REMOVE")
+    foreach ($rl in $csRb) { Invoke-Expression $rl }
+    $csBaksAfter = @(Get-ChildItem -Path (Split-Path $csSkill -Parent) -Filter "SKILL.md.bak*").Count
+    Assert-True -Cond ($rCs.Exit -ne 0 -and $csContentOk -and (-not ($rCs.Output -match "CLEANED_STAGING_BACKUP")) -and ($rCs.Output -match "FAILED CLEANUP_STAGING_BACKUP") -and $csRb.Count -eq 1 -and $csBaksAfter -eq 0 -and ((Get-FileHash -LiteralPath $csSkill -Algorithm SHA256).Hash -eq $csOrigHash)) -Name "PS-CLEANUP-SILENT-FAIL: Silent Remove-Item no-op detected via Test-Path and tracked in recovery" -Detail "exit=$($rCs.Exit) stg=$($csStaging.Count) rb=$($csRb.Count) after=$csBaksAfter"
+
+    # --- PS-STAGING-COLLISION: Pre-existing staging-path collision fails closed without deleting existing file ---
+    $scTarget = New-SeededSkillsTarget -Name "ps_staging_collision"
+    $scSkill = Join-Path $scTarget "skills\windows-python-powershell-env\SKILL.md"
+    $scOrigHash = (Get-FileHash -LiteralPath $scSkill -Algorithm SHA256).Hash
+    $scPrelude = @'
+$global:ScInjected = $false
+function global:Test-Path {
+    param(
+        [Parameter(Position = 0)][string]$Path,
+        [string]$LiteralPath,
+        [string]$PathType,
+        [switch]$IsValid
+    )
+    if (-not $global:ScInjected -and $PSBoundParameters.ContainsKey('LiteralPath') -and $LiteralPath -like '*.bak.*.tmp.*') {
+        $global:ScInjected = $true
+        [System.IO.File]::WriteAllText($LiteralPath, "PRE_EXISTING_STAGING_OBJ")
+    }
+    Microsoft.PowerShell.Management\Test-Path @PSBoundParameters
+}
+'@
+    $rSc = Invoke-ShadowedInstall -Prelude $scPrelude -Target $scTarget -UseYes
+    $scStaging = @(Get-ChildItem -Path (Split-Path $scSkill -Parent) -Filter "SKILL.md.bak.*.tmp.*")
+    $scRb = @($rSc.Output -split "`r?`n" | Where-Object { $_ -match '^Remove-Item -LiteralPath ' })
+    $scPreserved = ($scStaging.Count -eq 1) -and ([System.IO.File]::ReadAllText($scStaging[0].FullName) -eq "PRE_EXISTING_STAGING_OBJ")
+    Assert-True -Cond ($rSc.Exit -ne 0 -and ($rSc.Output -match "FAILED BACKUP_COLLISION") -and $scPreserved -and $scRb.Count -eq 0 -and ((Get-FileHash -LiteralPath $scSkill -Algorithm SHA256).Hash -eq $scOrigHash)) -Name "PS-STAGING-COLLISION: Pre-existing staging-path collision aborts without deleting or tracking collision object" -Detail "exit=$($rSc.Exit) stg=$($scStaging.Count) rb=$($scRb.Count)"
+
+    # --- PS-REPARSE-SWAP: Reparse-point swapped at staging path is preserved safely without deletion ---
+    $rsTarget = New-SeededSkillsTarget -Name "ps_reparse_swap"
+    $rsSkill = Join-Path $rsTarget "skills\windows-python-powershell-env\SKILL.md"
+    $rsOrigHash = (Get-FileHash -LiteralPath $rsSkill -Algorithm SHA256).Hash
+    $rsOutside = Join-Path $TmpRoot "rs_outside_sink"
+    New-Item -ItemType Directory -Path $rsOutside -Force | Out-Null
+    Set-Content -Path (Join-Path $rsOutside "keep.txt") -Value "RS_KEEP" -Encoding UTF8
+    $rsPrelude = @"
+Import-Module Microsoft.PowerShell.Utility
+function global:Get-FileHash {
+    param([string]`$LiteralPath, [string]`$Algorithm = 'SHA256')
+    if (`$LiteralPath -like '*.bak.*.tmp.*') {
+        Microsoft.PowerShell.Management\Remove-Item -LiteralPath `$LiteralPath -Force
+        & cmd /c mklink /J "`"`$LiteralPath`"" "`"$rsOutside`"" | Out-Null
+        return [pscustomobject]@{ Hash = ('0' * 64) }
+    }
+    Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath `$LiteralPath -Algorithm `$Algorithm
+}
+"@
+    $rRs = Invoke-ShadowedInstall -Prelude $rsPrelude -Target $rsTarget -UseYes
+    $rsRb = @($rRs.Output -split "`r?`n" | Where-Object { $_ -match '^Remove-Item -LiteralPath ' })
+    $rsSafeMsg = ($rRs.Output -match "unsafe object preserved")
+    $rsOutsideOk = ((Get-Content (Join-Path $rsOutside "keep.txt") -Raw).Trim() -eq "RS_KEEP")
+    Assert-True -Cond ($rRs.Exit -ne 0 -and $rsSafeMsg -and (-not ($rRs.Output -match "CLEANED_STAGING_BACKUP")) -and $rsRb.Count -eq 0 -and $rsOutsideOk -and ((Get-FileHash -LiteralPath $rsSkill -Algorithm SHA256).Hash -eq $rsOrigHash)) -Name "PS-REPARSE-SWAP: Reparse-point swap at staging path preserved without deletion or recovery tracking" -Detail "exit=$($rRs.Exit) safeMsg=$rsSafeMsg rb=$($rsRb.Count)"
+
+    # --- PS-DUP-RECOVERY: Add-TrackedCreatedFile prevents duplicate recovery commands ---
+    $dupCmd = @"
+`$tokens = `$null; `$errors = `$null
+`$ast = [System.Management.Automation.Language.Parser]::ParseFile('$Installer', [ref]`$tokens, [ref]`$errors)
+`$script:CreatedFiles = New-Object System.Collections.Generic.List[string]
+foreach (`$fn in `$ast.FindAll({ param(`$n) `$n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and `$n.Name -eq 'Add-TrackedCreatedFile' }, `$true)) {
+    . ([scriptblock]::Create(`$fn.Extent.Text))
+}
+Add-TrackedCreatedFile -Path 'C:\temp\dup_target.md'
+Add-TrackedCreatedFile -Path 'C:\temp\dup_target.md'
+Write-Output ("COUNT=" + `$script:CreatedFiles.Count)
+"@
+    $dupEnc = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($dupCmd))
+    $dupOut = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $dupEnc 2>&1) | Out-String
+    Assert-True -Cond ($LASTEXITCODE -eq 0 -and ($dupOut -match "COUNT=1")) -Name "PS-DUP-RECOVERY: Add-TrackedCreatedFile prevents duplicate recovery entries" -Detail "exit=$LASTEXITCODE"
+
 } finally {
     Remove-Item -LiteralPath $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue
 }

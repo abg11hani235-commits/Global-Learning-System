@@ -46,6 +46,37 @@ record_op() {
   OP_LOG+=("$1")
 }
 
+add_created_file() {
+  local path="$1"
+  local existing
+  if [[ ${#CREATED_FILES[@]} -gt 0 ]]; then
+    for existing in "${CREATED_FILES[@]}"; do
+      [[ "$existing" == "$path" ]] && return 0
+    done
+  fi
+  CREATED_FILES+=("$path")
+}
+
+cleanup_staging_backup() {
+  local stage_path="$1"
+  local owned_by_run="${2:-0}"
+  [[ "$owned_by_run" -eq 1 ]] || return 0
+  if [[ ! -e "$stage_path" && ! -L "$stage_path" ]]; then
+    return 0
+  fi
+  if [[ -L "$stage_path" || ! -f "$stage_path" ]]; then
+    record_op "FAILED CLEANUP_STAGING_BACKUP (unsafe object preserved): $stage_path"
+    return 1
+  fi
+  if ! rm -f "$stage_path" || [[ -e "$stage_path" || -L "$stage_path" ]]; then
+    add_created_file "$stage_path"
+    record_op "FAILED CLEANUP_STAGING_BACKUP: $stage_path"
+    return 1
+  fi
+  record_op "CLEANED_STAGING_BACKUP: $stage_path"
+  return 0
+}
+
 print_transaction_report() {
   local exit_code="$1"
   echo ""
@@ -148,28 +179,30 @@ assert_no_symlink_chain() {
   read -ra parts <<< "${full_path#/}"
   local curr=""
   local seg
-  for seg in "${parts[@]}"; do
-    [[ -z "$seg" ]] && continue
-    curr="${curr}/${seg}"
-    if [[ -L "$curr" ]]; then
-      FAIL_REASON="Unsafe symbolic link detected at path component: $curr"
-      echo "$FAIL_REASON" >&2
-      return 1
-    fi
-    if [[ -e "$curr" ]]; then
-      if [[ ! -d "$curr" && ( "$curr" != "$full_path" || "$expect_dir" -eq 1 ) ]]; then
-        FAIL_REASON="Expected directory but found non-directory: $curr"
+  if [[ ${#parts[@]} -gt 0 ]]; then
+    for seg in "${parts[@]}"; do
+      [[ -z "$seg" ]] && continue
+      curr="${curr}/${seg}"
+      if [[ -L "$curr" ]]; then
+        FAIL_REASON="Unsafe symbolic link detected at path component: $curr"
         echo "$FAIL_REASON" >&2
         return 1
       fi
-      # Verify directory metadata can be read reliably (fail closed)
-      if [[ -d "$curr" ]] && ! ls -ld "$curr" >/dev/null 2>&1; then
-        FAIL_REASON="Unable to inspect directory safely: $curr"
-        echo "$FAIL_REASON" >&2
-        return 1
+      if [[ -e "$curr" ]]; then
+        if [[ ! -d "$curr" && ( "$curr" != "$full_path" || "$expect_dir" -eq 1 ) ]]; then
+          FAIL_REASON="Expected directory but found non-directory: $curr"
+          echo "$FAIL_REASON" >&2
+          return 1
+        fi
+        # Verify directory metadata can be read reliably (fail closed)
+        if [[ -d "$curr" ]] && ! ls -ld "$curr" >/dev/null 2>&1; then
+          FAIL_REASON="Unable to inspect directory safely: $curr"
+          echo "$FAIL_REASON" >&2
+          return 1
+        fi
       fi
-    fi
-  done
+    done
+  fi
   # Physical path parity check on the deepest existing directory component
   local probe="$full_path"
   while [[ ! -d "$probe" && "$probe" != "/" ]]; do
@@ -340,16 +373,57 @@ process_file() {
     else
       mkdir_safe "$RESOLVED_TARGET" "$dest_parent"
       assert_no_symlink_chain "$dest_parent" 1
-      if ! cp "$src" "$dest"; then
-        if [[ -e "$dest" && ! -L "$dest" ]]; then
-          CREATED_FILES+=("$dest")
+      local stage_path="${dest}.tmp.$$.${RANDOM:-0}"
+      assert_containment "$RESOLVED_TARGET" "$stage_path"
+      if [[ -e "$stage_path" || -L "$stage_path" ]]; then
+        FAIL_REASON="Staging path collision detected: $stage_path"
+        record_op "FAILED STAGE_COLLISION: $stage_path"
+        echo "$FAIL_REASON" >&2
+        exit 1
+      fi
+      if ! cp "$src" "$stage_path"; then
+        if [[ -f "$stage_path" && ! -L "$stage_path" ]]; then
+          add_created_file "$stage_path"
+          record_op "FAILED STAGE_COPY (partial artifact tracked): $stage_path"
+        else
+          record_op "FAILED COPY_CREATE: $dest"
         fi
         FAIL_REASON="Copy failed while creating new file: $dest"
+        echo "$FAIL_REASON" >&2
+        exit 1
+      fi
+      if [[ ! -f "$stage_path" || -L "$stage_path" ]]; then
+        FAIL_REASON="Staging file was not created safely for '$dest'."
         record_op "FAILED COPY_CREATE: $dest"
         echo "$FAIL_REASON" >&2
         exit 1
       fi
-      CREATED_FILES+=("$dest")
+      add_created_file "$stage_path"
+      if [[ "$(sha256_file "$stage_path")" != "$src_hash" ]]; then
+        FAIL_REASON="Hash verification failed on newly created file (staging): $stage_path"
+        record_op "FAILED POST_COPY_HASH: $stage_path"
+        echo "$FAIL_REASON" >&2
+        exit 1
+      fi
+      assert_no_symlink_chain "$dest_parent" 1
+      if [[ -e "$dest" || -L "$dest" ]]; then
+        FAIL_REASON="Destination appeared unexpectedly before staging promotion: $dest"
+        echo "$FAIL_REASON" >&2
+        exit 1
+      fi
+      if ! mv "$stage_path" "$dest"; then
+        FAIL_REASON="Failed to promote staged file '$stage_path' -> '$dest'."
+        record_op "FAILED STAGE_PROMOTE: $dest"
+        echo "$FAIL_REASON" >&2
+        exit 1
+      fi
+      local idx_cf
+      for ((idx_cf=0; idx_cf<${#CREATED_FILES[@]}; idx_cf++)); do
+        if [[ "${CREATED_FILES[$idx_cf]}" == "$stage_path" ]]; then
+          CREATED_FILES[$idx_cf]="$dest"
+          break
+        fi
+      done
       if [[ "$(sha256_file "$dest")" != "$src_hash" ]]; then
         FAIL_REASON="Hash verification failed on newly created file: $dest"
         record_op "FAILED POST_COPY_HASH: $dest"
@@ -426,40 +500,83 @@ process_file() {
     exit 1
   fi
 
+  local bak_stage="${backup_path}.tmp.$$.${RANDOM:-0}"
+  assert_containment "$RESOLVED_TARGET" "$bak_stage"
+  if [[ -e "$bak_stage" || -L "$bak_stage" ]]; then
+    FAIL_REASON="Backup staging path already exists or is a symlink: '$bak_stage'. Aborting."
+    record_op "FAILED BACKUP_COLLISION: $bak_stage"
+    echo "$FAIL_REASON" >&2
+    exit 1
+  fi
+
   assert_no_symlink_chain "$dest_parent" 1
-  if ! cp "$dest" "$backup_path"; then
+  local bak_stage_owned=0
+  if ! cp "$dest" "$bak_stage"; then
+    if [[ -f "$bak_stage" && ! -L "$bak_stage" ]]; then
+      bak_stage_owned=1
+      cleanup_staging_backup "$bak_stage" "$bak_stage_owned" || true
+    fi
     FAIL_REASON="Backup creation failed for '$backup_path'. Aborting without modifying destination."
     record_op "FAILED BACKUP_CREATE: $backup_path"
     echo "$FAIL_REASON" >&2
     exit 1
   fi
-  if [[ ! -f "$backup_path" || -L "$backup_path" || "$(sha256_file "$backup_path")" != "$existing_hash" ]]; then
+  if [[ ! -f "$bak_stage" || -L "$bak_stage" ]]; then
+    FAIL_REASON="Backup staging creation failed for '$bak_stage'. Aborting."
+    record_op "FAILED BACKUP_CREATE: $backup_path"
+    echo "$FAIL_REASON" >&2
+    exit 1
+  fi
+  bak_stage_owned=1
+  record_op "BACKUP_CREATED_UNVERIFIED: $bak_stage"
+  local bak_stage_hash=""
+  bak_stage_hash="$(sha256_file "$bak_stage")" || bak_stage_hash=""
+  if [[ "$bak_stage_hash" != "$existing_hash" ]]; then
+    cleanup_staging_backup "$bak_stage" "$bak_stage_owned" || true
     FAIL_REASON="Backup creation or hash verification failed for '$backup_path'. Aborting."
     record_op "FAILED BACKUP_VERIFY: $backup_path"
     echo "$FAIL_REASON" >&2
     exit 1
   fi
+  if [[ -e "$backup_path" || -L "$backup_path" ]]; then
+    cleanup_staging_backup "$bak_stage" "$bak_stage_owned" || true
+    FAIL_REASON="Backup destination appeared unexpectedly: '$backup_path'. Aborting."
+    record_op "FAILED BACKUP_COLLISION: $backup_path"
+    echo "$FAIL_REASON" >&2
+    exit 1
+  fi
+  if ! mv "$bak_stage" "$backup_path"; then
+    cleanup_staging_backup "$bak_stage" "$bak_stage_owned" || true
+    FAIL_REASON="Failed to promote verified backup '$bak_stage' -> '$backup_path'."
+    record_op "FAILED BACKUP_CREATE: $backup_path"
+    echo "$FAIL_REASON" >&2
+    exit 1
+  fi
+  if [[ ! -f "$backup_path" || -L "$backup_path" || "$(sha256_file "$backup_path")" != "$existing_hash" ]]; then
+    FAIL_REASON="Promoted backup verification failed for '$backup_path'. Aborting."
+    record_op "FAILED BACKUP_VERIFY: $backup_path"
+    echo "$FAIL_REASON" >&2
+    exit 1
+  fi
+  BACKUP_DESTS+=("$dest")
+  BACKUP_SRCS+=("$backup_path")
   record_op "BACKUP_VERIFIED: $backup_path"
 
+  record_op "REPLACEMENT_STARTED: $dest"
   if ! cp "$src" "$dest"; then
-    BACKUP_DESTS+=("$dest")
-    BACKUP_SRCS+=("$backup_path")
     FAIL_REASON="Copy failed while replacing '$dest'. Backup kept at '$backup_path'."
     record_op "FAILED COPY_REPLACE: $dest (backup: $backup_path)"
     echo "$FAIL_REASON" >&2
     exit 1
   fi
+  record_op "REPLACEMENT_COMPLETED: $dest"
   if [[ "$(sha256_file "$dest")" != "$src_hash" ]]; then
-    BACKUP_DESTS+=("$dest")
-    BACKUP_SRCS+=("$backup_path")
     FAIL_REASON="Post-copy hash mismatch for '$dest'. Backup kept at '$backup_path'."
     record_op "FAILED POST_COPY_HASH: $dest (backup: $backup_path)"
     echo "$FAIL_REASON" >&2
     exit 1
   fi
   echo "[UPDATED] $dest (backup: $backup_path)"
-  BACKUP_DESTS+=("$dest")
-  BACKUP_SRCS+=("$backup_path")
   record_op "UPDATED: $dest (backup: $backup_path)"
 }
 

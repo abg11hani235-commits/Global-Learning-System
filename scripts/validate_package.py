@@ -771,26 +771,89 @@ def validate_package(root: Path) -> ValidationReport:
             if pat.search(txt):
                 report.add("ERROR", "V-10", rel, f"Potential secret pattern detected ({label})")
 
-    # V-12: Installer static safety checks
-    for irel, req_tokens in (
-        ("scripts/install.ps1", ("$Mode", "$DryRun", "$TargetDir", "$Yes", ".bak.", "Assert-NoReparseChain", "finally")),
-        ("scripts/install.sh", ("--mode", "--dry-run", "--target-dir", "--yes", ".bak.", "assert_no_symlink_chain", "trap")),
+    # V-12: Installer static safety checks (complements—never replaces—runtime adversarial suites)
+    def _strip_installer_comments(rel_path: str, text: str) -> str:
+        """Strip standalone comment lines and PS block comments so comments cannot satisfy V-12."""
+        cleaned = text
+        if rel_path.endswith(".ps1"):
+            cleaned = re.sub(r"<#.*?#>", " ", cleaned, flags=re.DOTALL)
+        # Drop lines whose first non-whitespace character is '#' (preserves ${#arr[@]} / ${v#p} in Bash code)
+        return "\n".join(line for line in cleaned.splitlines() if not line.lstrip().startswith("#"))
+
+    for irel, req_tokens, structural_patterns in (
+        (
+            "scripts/install.ps1",
+            (
+                "$Mode",
+                "$DryRun",
+                "$TargetDir",
+                "$Yes",
+                ".bak.",
+                "Assert-NoReparseChain",
+                "finally",
+                "CreatedFiles",
+                "BackupPairs",
+                "Get-FileHash",
+                "MANIFEST.md",
+            ),
+            (
+                (r"function\s+Assert-NoReparseChain\b", "Assert-NoReparseChain function definition"),
+                (r"function\s+Invoke-SafeStagingCleanup\b", "Invoke-SafeStagingCleanup function definition"),
+                (r"function\s+Add-TrackedCreatedFile\b", "Add-TrackedCreatedFile function definition"),
+                (r"\bfinally\s*\{", "finally recovery block"),
+                (r"\$script:CreatedFiles\b", "CreatedFiles transaction list"),
+                (r"\$script:BackupPairs\b", "BackupPairs transaction list"),
+            ),
+        ),
+        (
+            "scripts/install.sh",
+            (
+                "--mode",
+                "--dry-run",
+                "--target-dir",
+                "--yes",
+                ".bak.",
+                "assert_no_symlink_chain",
+                "trap",
+                "CREATED_FILES",
+                "BACKUP_DESTS",
+                "sha256_file",
+                "MANIFEST.md",
+                "DONE",
+            ),
+            (
+                (r"assert_no_symlink_chain\s*\(\)", "assert_no_symlink_chain function definition"),
+                (r"cleanup_staging_backup\s*\(\)", "cleanup_staging_backup function definition"),
+                (r"add_created_file\s*\(\)", "add_created_file function definition"),
+                (r"\btrap\s+on_exit\s+EXIT\b", "EXIT recovery trap"),
+                (r"CREATED_FILES\+=", "CREATED_FILES transaction update"),
+                (r"BACKUP_DESTS\+=", "BACKUP_DESTS transaction update"),
+            ),
+        ),
     ):
         if irel not in file_rels:
             continue
         itxt = file_rels[irel].read_text(encoding="utf-8")
+        icode = _strip_installer_comments(irel, itxt)
         for req in PROTECTED_PERSONAL_FILES:
-            if req not in itxt:
+            if req not in icode:
                 report.add("ERROR", "V-12", irel, f"Installer missing protected personal file guard: {req}")
         for req in req_tokens:
-            if req not in itxt:
+            if req not in icode:
                 report.add("ERROR", "V-12", irel, f"Installer missing required contract element: {req}")
+        for pat, desc in structural_patterns:
+            if not re.search(pat, icode):
+                report.add("ERROR", "V-12", irel, f"Installer missing required structural construct: {desc}")
         if re.search(
             r"(?:Remove-Item|ri|del)\b[^\r\n]*-Recurse|rm\s+(?:-[a-zA-Z]*r[a-zA-Z]*|--recursive)",
-            itxt,
+            icode,
             re.IGNORECASE,
         ):
             report.add("ERROR", "V-12", irel, "Dangerous recursive delete pattern detected in installer")
+        if irel == "scripts/install.sh" and re.search(r"\bmkdir\s+-[a-zA-Z]*p\b", icode):
+            report.add("ERROR", "V-12", irel, "Unsafe 'mkdir -p' bypasses component-by-component symlink inspection")
+        if irel == "scripts/install.ps1" and re.search(r"\b(?:Invoke-Expression|iex)\b", icode, re.IGNORECASE):
+            report.add("ERROR", "V-12", irel, "Unsafe dynamic code evaluation detected in PowerShell installer")
 
     report.add(
         "INFO",

@@ -441,7 +441,7 @@ fi
 # T20: shasum / Python hashlib fallback (when sha256sum unavailable) + SIGINT trap (exit=130)
 SHIM20="$TMP_ROOT/shim20"
 mkdir -p "$SHIM20"
-for bin_dir_cmd in bash python3 cp mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed; do
+for bin_dir_cmd in bash python3 cp mv mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed; do
   p="$(command -v "$bin_dir_cmd" || true)"
   [[ -n "$p" ]] && ln -s "$p" "$SHIM20/$bin_dir_cmd"
 done
@@ -648,7 +648,7 @@ fi
 if [[ -n "$REAL_SHASUM" ]]; then
   SHIM27="$TMP_ROOT/shim27"
   mkdir -p "$SHIM27"
-  for bin_dir_cmd in bash python3 cp mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed grep; do
+  for bin_dir_cmd in bash python3 cp mv mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed grep; do
     p="$(command -v "$bin_dir_cmd" || true)"
     [[ -n "$p" ]] && ln -s "$p" "$SHIM27/$bin_dir_cmd"
   done
@@ -793,6 +793,397 @@ if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Source file enumeration failed"* && ! -e 
   pass "T30: Unreadable source subdirectory during enumeration fails closed"
 else
   fail "T30: Unreadable source subdirectory during enumeration" "rc=$RUN_RC"
+fi
+
+# SH-PARTIAL-BACKUP: Partial backup cp failure cleans staging backup & preserves destination
+T31="$TMP_ROOT/sh_partial_backup"
+run_install --mode skills-only --target-dir "$T31"
+SK31="$T31/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_PARTIAL_BAK\n' > "$SK31"
+ORIG31_HASH="$(portable_sha256 "$SK31")"
+SHIM31="$TMP_ROOT/shim31"
+mkdir -p "$SHIM31"
+export REAL_CP
+cat > "$SHIM31/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+if [[ "$dest" == *".bak."*".tmp."* ]]; then
+  printf 'PARTIAL_BAK_CORRUPT' > "$dest"
+  echo "Simulated partial backup cp failure" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM31/cp"
+PATH="$SHIM31:$PATH" run_install --mode skills-only --target-dir "$T31" --yes
+BAK31_COUNT="$(find "$T31/skills/windows-python-powershell-env" -name 'SKILL.md.bak*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILED BACKUP_CREATE"* && "$RUN_OUT" == *"CLEANED_STAGING_BACKUP"* && "$BAK31_COUNT" -eq 0 && "$(portable_sha256 "$SK31")" == "$ORIG31_HASH" ]]; then
+  pass "SH-PARTIAL-BACKUP: Partial backup write cleaned and reported with destination untouched"
+else
+  fail "SH-PARTIAL-BACKUP: Partial backup write" "rc=$RUN_RC baks=$BAK31_COUNT"
+fi
+
+# SH-BACKUP-HASH: Malformed/mismatched backup digest cleans staging backup & fails closed
+T32="$TMP_ROOT/sh_backup_hash"
+run_install --mode skills-only --target-dir "$T32"
+SK32="$T32/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_BAK_HASH\n' > "$SK32"
+ORIG32_HASH="$(portable_sha256 "$SK32")"
+SHIM32="$TMP_ROOT/shim32"
+mkdir -p "$SHIM32"
+if [[ -n "$REAL_SHA256SUM" ]]; then
+  cat > "$SHIM32/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *".bak."* ]]; then
+  echo "MALFORMED_BACKUP_DIGEST  $1"
+  exit 0
+fi
+exec "$REAL_SHA256SUM" "$@"
+EOF
+  chmod +x "$SHIM32/sha256sum"
+fi
+if [[ -n "$REAL_SHASUM" ]]; then
+  cat > "$SHIM32/shasum" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."* ]]; then
+  echo "MALFORMED_BACKUP_DIGEST  $target"
+  exit 0
+fi
+exec "$REAL_SHASUM" "$@"
+EOF
+  chmod +x "$SHIM32/shasum"
+fi
+PATH="$SHIM32:$PATH" run_install --mode skills-only --target-dir "$T32" --yes
+BAK32_COUNT="$(find "$T32/skills/windows-python-powershell-env" -name 'SKILL.md.bak*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILED BACKUP_VERIFY"* && "$RUN_OUT" == *"CLEANED_STAGING_BACKUP"* && "$BAK32_COUNT" -eq 0 && "$(portable_sha256 "$SK32")" == "$ORIG32_HASH" ]]; then
+  pass "SH-BACKUP-HASH: Malformed backup digest cleaned staging backup and preserved destination"
+else
+  fail "SH-BACKUP-HASH: Malformed backup digest" "rc=$RUN_RC baks=$BAK32_COUNT"
+fi
+
+# SH-PARTIAL-REPLACE: Partial replacement cp failure emits verified backup restore & recovers exact SHA-256
+T33="$TMP_ROOT/sh_partial_replace"
+run_install --mode skills-only --target-dir "$T33"
+SK33="$T33/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_PARTIAL_REPLACE\n' > "$SK33"
+ORIG33_HASH="$(portable_sha256 "$SK33")"
+SHIM33="$TMP_ROOT/shim33"
+mkdir -p "$SHIM33"
+cat > "$SHIM33/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+if [[ "$dest" == *"windows-python-powershell-env/SKILL.md" ]]; then
+  printf 'CORRUPTED_REPLACE_BYTES' > "$dest"
+  echo "Simulated replacement cp failure" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM33/cp"
+PATH="$SHIM33:$PATH" run_install --mode skills-only --target-dir "$T33" --yes
+RB33="$(printf '%s\n' "$RUN_OUT" | grep -E "^cp " || true)"
+[[ -n "$RB33" ]] && eval "$RB33"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"BACKUP_VERIFIED"* && "$RUN_OUT" == *"REPLACEMENT_STARTED"* && "$RUN_OUT" == *"FAILED COPY_REPLACE"* && -n "$RB33" && "$(portable_sha256 "$SK33")" == "$ORIG33_HASH" ]]; then
+  pass "SH-PARTIAL-REPLACE: Partial replacement failure restores exact original bytes from verified backup"
+else
+  fail "SH-PARTIAL-REPLACE: Partial replacement failure" "rc=$RUN_RC rb33=$RB33"
+fi
+
+# SH-SOURCE-PARITY: Extra unexpected file & symlink injected in source tree after preflight fail closed
+SHIM34A="$TMP_ROOT/shim34a"
+mkdir -p "$SHIM34A"
+cat > "$SHIM34A/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *"validate_package.py"* ]]; then
+  "$REAL_PY" "$@"
+  rc=$?
+  printf 'UNEXPECTED_EXTRA\n' > "$REPO_COPY/skills/unexpected_extra.md"
+  exit $rc
+fi
+exec "$REAL_PY" "$@"
+EOF
+chmod +x "$SHIM34A/python3"
+T34A="$TMP_ROOT/sh_source_extra"
+PATH="$SHIM34A:$PATH" run_install --mode skills-only --target-dir "$T34A"
+RC34A=$RUN_RC; OUT34A="$RUN_OUT"
+rm -f "$REPO_COPY/skills/unexpected_extra.md"
+
+SHIM34B="$TMP_ROOT/shim34b"
+mkdir -p "$SHIM34B"
+cat > "$SHIM34B/python3" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *"validate_package.py"* ]]; then
+  "$REAL_PY" "$@"
+  rc=$?
+  ln -s "$REPO_COPY/README.md" "$REPO_COPY/skills/injected_link.md"
+  exit $rc
+fi
+exec "$REAL_PY" "$@"
+EOF
+chmod +x "$SHIM34B/python3"
+T34B="$TMP_ROOT/sh_source_symlink"
+PATH="$SHIM34B:$PATH" run_install --mode skills-only --target-dir "$T34B"
+RC34B=$RUN_RC; OUT34B="$RUN_OUT"
+rm -f "$REPO_COPY/skills/injected_link.md"
+if [[ $RC34A -ne 0 && "$OUT34A" == *"Source tree changed after preflight"* && ! -e "$T34A" && \
+      $RC34B -ne 0 && "$OUT34B" == *"Symlink file in source tree"* && ! -e "$T34B" ]]; then
+  pass "SH-SOURCE-PARITY: Extra file and symlinked source entry after preflight fail closed"
+else
+  fail "SH-SOURCE-PARITY: Extra file and symlinked source entry" "rc34a=$RC34A rc34b=$RC34B"
+fi
+
+# SH-CLEANUP-FAIL: Staging backup cleanup failure is reported rather than hidden (DEFECT-01)
+T35="$TMP_ROOT/sh_cleanup_fail"
+run_install --mode skills-only --target-dir "$T35"
+SK35="$T35/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_CLEANUP\n' > "$SK35"
+ORIG35_HASH="$(portable_sha256 "$SK35")"
+UNREL35="$T35/skills/custom-keep/SKILL.md"
+mkdir -p "$(dirname "$UNREL35")"
+printf 'KEEP_UNRELATED_SH\n' > "$UNREL35"
+UNREL35_HASH="$(portable_sha256 "$UNREL35")"
+SHIM35="$TMP_ROOT/shim35"
+mkdir -p "$SHIM35"
+REAL_RM="$(command -v rm)"
+export REAL_CP REAL_RM
+cat > "$SHIM35/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+if [[ "$dest" == *".bak."*".tmp."* ]]; then
+  printf 'PARTIAL_SH_CLEANUP_FAIL' > "$dest"
+  echo "Simulated partial backup cp failure" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+cat > "$SHIM35/rm" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."*".tmp."* ]]; then
+  echo "Simulated rm permission failure" >&2
+  exit 1
+fi
+exec "$REAL_RM" "$@"
+EOF
+chmod +x "$SHIM35/cp" "$SHIM35/rm"
+PATH="$SHIM35:$PATH" run_install --mode skills-only --target-dir "$T35" --yes
+STG35="$(find "$T35/skills/windows-python-powershell-env" -name 'SKILL.md.bak.*.tmp.*' | head -n1)"
+RB35="$(printf '%s\n' "$RUN_OUT" | grep -E "^rm -f " || true)"
+RB35_CNT="$(printf '%s\n' "$RB35" | sed '/^$/d' | wc -l)"
+STG35_CONTENT=""
+[[ -n "$STG35" && -f "$STG35" ]] && STG35_CONTENT="$(cat "$STG35")"
+[[ -n "$RB35" ]] && eval "$RB35"
+BAK35_AFTER="$(find "$T35/skills/windows-python-powershell-env" -name 'SKILL.md.bak*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$STG35_CONTENT" == "PARTIAL_SH_CLEANUP_FAIL" && \
+      "$RUN_OUT" != *"CLEANED_STAGING_BACKUP"* && "$RUN_OUT" == *"FAILED CLEANUP_STAGING_BACKUP"* && \
+      "$RUN_OUT" == *"FAILED BACKUP_CREATE"* && "$RB35_CNT" -eq 1 && "$BAK35_AFTER" -eq 0 && \
+      "$(portable_sha256 "$SK35")" == "$ORIG35_HASH" && "$(portable_sha256 "$UNREL35")" == "$UNREL35_HASH" ]]; then
+  pass "SH-CLEANUP-FAIL: Failed staging backup cleanup preserves file, reports FAILED CLEANUP_STAGING_BACKUP, and emits recovery"
+else
+  fail "SH-CLEANUP-FAIL: Failed staging backup cleanup" "rc=$RUN_RC stg=$STG35 rb_cnt=$RB35_CNT after=$BAK35_AFTER"
+fi
+
+# SH-PARTIAL-NEW-STAGE: Partial new-file staging failure tracks .tmp artifact without polluting destination
+SHIM36="$TMP_ROOT/shim36"
+mkdir -p "$SHIM36"
+cat > "$SHIM36/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+if [[ "$dest" == *".tmp."* ]]; then
+  printf 'PARTIAL_SH_NEW_STAGE' > "$dest"
+  echo "Simulated partial staged new-file write" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+chmod +x "$SHIM36/cp"
+T36="$TMP_ROOT/sh_partial_new_stage"
+mkdir -p "$T36/skills/keep-unknown"
+printf 'KEEP_T36\n' > "$T36/skills/keep-unknown/SKILL.md"
+KEEP36_HASH="$(portable_sha256 "$T36/skills/keep-unknown/SKILL.md")"
+PATH="$SHIM36:$PATH" run_install --mode skills-only --target-dir "$T36"
+TMP36="$(find "$T36" -name '*.tmp.*' | head -n1)"
+DEST36_COUNT="$(find "$T36" -name 'SKILL.md' ! -path '*/keep-unknown/*' | wc -l)"
+RB36="$(printf '%s\n' "$RUN_OUT" | grep -E "^rm -f " || true)"
+RB36_CNT="$(printf '%s\n' "$RB36" | sed '/^$/d' | wc -l)"
+[[ -n "$RB36" ]] && eval "$RB36"
+LEFT36="$(find "$T36" -type f ! -path '*/keep-unknown/*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILED STAGE_COPY"* && -n "$TMP36" && "$DEST36_COUNT" -eq 0 && "$RB36_CNT" -eq 1 && "$LEFT36" -eq 0 && "$(portable_sha256 "$T36/skills/keep-unknown/SKILL.md")" == "$KEEP36_HASH" ]]; then
+  pass "SH-PARTIAL-NEW-STAGE: Partial staged new-file write tracked cleanly without touching final destination"
+else
+  fail "SH-PARTIAL-NEW-STAGE: Partial staged new-file write" "rc=$RUN_RC dest=$DEST36_COUNT rb=$RB36_CNT left=$LEFT36"
+fi
+
+# SH-BACKUP-PROMOTE-FAIL: mv failure during backup promotion cleans staging backup & leaves dest intact
+T37="$TMP_ROOT/sh_bak_promote_fail"
+run_install --mode skills-only --target-dir "$T37"
+SK37="$T37/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_PROMOTE\n' > "$SK37"
+ORIG37_HASH="$(portable_sha256 "$SK37")"
+SHIM37="$TMP_ROOT/shim37"
+mkdir -p "$SHIM37"
+REAL_MV="$(command -v mv)"
+export REAL_MV
+cat > "$SHIM37/mv" <<'EOF'
+#!/usr/bin/env bash
+src="$1"
+if [[ "$src" == *".bak."*".tmp."* ]]; then
+  echo "Simulated mv promotion failure" >&2
+  exit 1
+fi
+exec "$REAL_MV" "$@"
+EOF
+chmod +x "$SHIM37/mv"
+PATH="$SHIM37:$PATH" run_install --mode skills-only --target-dir "$T37" --yes
+BAK37_COUNT="$(find "$T37/skills/windows-python-powershell-env" -name 'SKILL.md.bak*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILED BACKUP_CREATE"* && "$RUN_OUT" == *"CLEANED_STAGING_BACKUP"* && "$BAK37_COUNT" -eq 0 && "$(portable_sha256 "$SK37")" == "$ORIG37_HASH" ]]; then
+  pass "SH-BACKUP-PROMOTE-FAIL: Backup promotion failure cleans staging backup and preserves destination"
+else
+  fail "SH-BACKUP-PROMOTE-FAIL: Backup promotion failure" "rc=$RUN_RC baks=$BAK37_COUNT"
+fi
+
+# SH-CLEANUP-SILENT-FAIL: rm exiting 0 while leaving file is still caught and registered for recovery
+T38="$TMP_ROOT/sh_cleanup_silent"
+run_install --mode skills-only --target-dir "$T38"
+SK38="$T38/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_SILENT\n' > "$SK38"
+ORIG38_HASH="$(portable_sha256 "$SK38")"
+SHIM38="$TMP_ROOT/shim38"
+mkdir -p "$SHIM38"
+cat > "$SHIM38/cp" <<'EOF'
+#!/usr/bin/env bash
+dest="${!#}"
+if [[ "$dest" == *".bak."*".tmp."* ]]; then
+  printf 'PARTIAL_SILENT_RM' > "$dest"
+  echo "Simulated partial backup cp failure" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+EOF
+cat > "$SHIM38/rm" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."*".tmp."* ]]; then
+  exit 0
+fi
+exec "$REAL_RM" "$@"
+EOF
+chmod +x "$SHIM38/cp" "$SHIM38/rm"
+PATH="$SHIM38:$PATH" run_install --mode skills-only --target-dir "$T38" --yes
+STG38="$(find "$T38/skills/windows-python-powershell-env" -name 'SKILL.md.bak.*.tmp.*' | head -n1)"
+STG38_CONTENT=""
+[[ -n "$STG38" && -f "$STG38" ]] && STG38_CONTENT="$(cat "$STG38")"
+RB38="$(printf '%s\n' "$RUN_OUT" | grep -E "^rm -f " || true)"
+RB38_CNT="$(printf '%s\n' "$RB38" | sed '/^$/d' | wc -l)"
+[[ -n "$RB38" ]] && eval "$RB38"
+BAK38_AFTER="$(find "$T38/skills/windows-python-powershell-env" -name 'SKILL.md.bak*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$STG38_CONTENT" == "PARTIAL_SILENT_RM" && "$RUN_OUT" != *"CLEANED_STAGING_BACKUP"* && "$RUN_OUT" == *"FAILED CLEANUP_STAGING_BACKUP"* && "$RB38_CNT" -eq 1 && "$BAK38_AFTER" -eq 0 && "$(portable_sha256 "$SK38")" == "$ORIG38_HASH" ]]; then
+  pass "SH-CLEANUP-SILENT-FAIL: Silent rm exit-0 no-op detected via post-delete check and emitted in recovery"
+else
+  fail "SH-CLEANUP-SILENT-FAIL: Silent rm no-op" "rc=$RUN_RC rb=$RB38_CNT after=$BAK38_AFTER"
+fi
+
+# SH-MID-BACKUP-COLLISION: Backup destination appearing during staging triggers cleanup & preserves existing backup
+T39="$TMP_ROOT/sh_mid_collision"
+run_install --mode skills-only --target-dir "$T39"
+SK39="$T39/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_COLLISION\n' > "$SK39"
+ORIG39_HASH="$(portable_sha256 "$SK39")"
+SHIM39="$TMP_ROOT/shim39"
+mkdir -p "$SHIM39"
+if [[ -n "$REAL_SHA256SUM" ]]; then
+  cat > "$SHIM39/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *".bak."*".tmp."* ]]; then
+  bak_path="${1%.tmp.*.*}"
+  printf 'PRE_EXISTING_COLLISION_BAK' > "$bak_path"
+fi
+exec "$REAL_SHA256SUM" "$@"
+EOF
+  chmod +x "$SHIM39/sha256sum"
+fi
+if [[ -n "$REAL_SHASUM" ]]; then
+  cat > "$SHIM39/shasum" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."*".tmp."* ]]; then
+  bak_path="${target%.tmp.*.*}"
+  printf 'PRE_EXISTING_COLLISION_BAK' > "$bak_path"
+fi
+exec "$REAL_SHASUM" "$@"
+EOF
+  chmod +x "$SHIM39/shasum"
+fi
+PATH="$SHIM39:$PATH" run_install --mode skills-only --target-dir "$T39" --yes
+BAK39="$(find "$T39/skills/windows-python-powershell-env" -name 'SKILL.md.bak.*' ! -name '*.tmp.*' | head -n1)"
+TMP39_LEFT="$(find "$T39/skills/windows-python-powershell-env" -name '*.tmp.*' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILED BACKUP_COLLISION"* && "$RUN_OUT" == *"CLEANED_STAGING_BACKUP"* && "$TMP39_LEFT" -eq 0 && -n "$BAK39" && "$(cat "$BAK39")" == "PRE_EXISTING_COLLISION_BAK" && "$(portable_sha256 "$SK39")" == "$ORIG39_HASH" ]]; then
+  pass "SH-MID-BACKUP-COLLISION: Mid-staging backup collision cleans staging file and preserves existing backup"
+else
+  fail "SH-MID-BACKUP-COLLISION: Mid-staging backup collision" "rc=$RUN_RC tmp_left=$TMP39_LEFT"
+fi
+
+# SH-SYMLINK-SWAP: Symlink swapped at staging path is preserved safely without deleting outside target
+T40="$TMP_ROOT/sh_symlink_swap"
+run_install --mode skills-only --target-dir "$T40"
+SK40="$T40/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_SYMSWAP\n' > "$SK40"
+ORIG40_HASH="$(portable_sha256 "$SK40")"
+OUT40_TARGET="$TMP_ROOT/sh_symlink_outside.txt"
+printf 'DO_NOT_DELETE_SYMSWAP\n' > "$OUT40_TARGET"
+export OUT40_TARGET
+SHIM40="$TMP_ROOT/shim40"
+mkdir -p "$SHIM40"
+if [[ -n "$REAL_SHA256SUM" ]]; then
+  cat > "$SHIM40/sha256sum" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == *".bak."*".tmp."* ]]; then
+  rm -f "$1"
+  ln -s "$OUT40_TARGET" "$1"
+  echo "0000000000000000000000000000000000000000000000000000000000000000  $1"
+  exit 0
+fi
+exec "$REAL_SHA256SUM" "$@"
+EOF
+  chmod +x "$SHIM40/sha256sum"
+fi
+if [[ -n "$REAL_SHASUM" ]]; then
+  cat > "$SHIM40/shasum" <<'EOF'
+#!/usr/bin/env bash
+target="${!#}"
+if [[ "$target" == *".bak."*".tmp."* ]]; then
+  rm -f "$target"
+  ln -s "$OUT40_TARGET" "$target"
+  echo "0000000000000000000000000000000000000000000000000000000000000000  $target"
+  exit 0
+fi
+exec "$REAL_SHASUM" "$@"
+EOF
+  chmod +x "$SHIM40/shasum"
+fi
+PATH="$SHIM40:$PATH" run_install --mode skills-only --target-dir "$T40" --yes
+RB40_CNT="$(printf '%s\n' "$RUN_OUT" | { grep -E "^rm -f " || true; } | sed '/^$/d' | wc -l)"
+STG40_LINK="$(find "$T40/skills/windows-python-powershell-env" -type l -name 'SKILL.md.bak.*.tmp.*' | head -n1)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"unsafe object preserved"* && "$RUN_OUT" != *"CLEANED_STAGING_BACKUP"* && "$RB40_CNT" -eq 0 && -L "$STG40_LINK" && "$(cat "$OUT40_TARGET")" == "DO_NOT_DELETE_SYMSWAP" && "$(portable_sha256 "$SK40")" == "$ORIG40_HASH" ]]; then
+  pass "SH-SYMLINK-SWAP: Symlink swapped at staging path preserved without deletion or recovery tracking"
+else
+  fail "SH-SYMLINK-SWAP: Symlink swap at staging path" "rc=$RUN_RC rb=$RB40_CNT"
+fi
+
+# SH-DUP-RECOVERY: add_created_file deduplicates identical recovery entries cleanly
+DUP_SH_OUT="$(bash -c '
+  set -euo pipefail
+  CREATED_FILES=()
+  eval "$(sed -n "/^add_created_file()/,/^}/p" "'"$INSTALLER"'")"
+  add_created_file "/tmp/dup_one.md"
+  add_created_file "/tmp/dup_one.md"
+  echo "COUNT=${#CREATED_FILES[@]}"
+')"
+if [[ "$DUP_SH_OUT" == "COUNT=1" ]]; then
+  pass "SH-DUP-RECOVERY: add_created_file prevents duplicate recovery entries"
+else
+  fail "SH-DUP-RECOVERY: Duplicate recovery suppression" "out=$DUP_SH_OUT"
 fi
 
 echo ""

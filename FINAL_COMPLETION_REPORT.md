@@ -1,7 +1,8 @@
 # Final Completion Report — Global Learning System (`GLS-FINAL-COMPLETION-001`)
 
 - **Date:** 2026-11-27
-- **Scope:** End-to-end engineering, security, validator, installer, documentation, manifest, and release-candidate verification for Global Learning System (`origin/main` at `3b71a56`; zero Git commits, pushes, or tags).
+- **Scope:** End-to-end engineering, security, validator, installer, documentation, manifest, and release-candidate verification for Global Learning System *(pre-publication snapshot at `origin/main` `3b71a56`; subsequently committed & pushed as `0a18e49c1cbdedeadac409ab2155bcbd81f03d8a`)*.
+- **Post-Publication Status (2026-11-27):** Historical pre-publication counts (`85` tests, `74` files, uncommitted tree) below reflect the pre-commit snapshot prior to `0a18e49c`. Subsequent post-publication remediation (`GLS-POST-RELEASE-AUDIT-001`) hardened PowerShell/POSIX staging & parity and expanded coverage to `96` tests across `78` manifest entries; see [POST_PUBLICATION_REMEDIATION_REPORT.md](./POST_PUBLICATION_REMEDIATION_REPORT.md).
 - **Final Release Candidate Verdict:** **B. `READY FOR RELEASE REVIEW WITH DOCUMENTED LIMITATIONS`** *(Windows 11 Pro and Linux WSL2 Ubuntu verified; **macOS runtime `UNTESTED`**, Bash `3.2` static review only; Phase 5 / Git release NOT authorized).*
 
 ---

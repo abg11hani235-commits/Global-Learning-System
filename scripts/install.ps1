@@ -35,6 +35,48 @@ function Record-Op {
     $script:OperationLog.Add($Entry)
 }
 
+function Add-TrackedCreatedFile {
+    param([string]$Path)
+    if (-not $script:CreatedFiles.Contains($Path)) {
+        $script:CreatedFiles.Add($Path)
+    }
+}
+
+function Invoke-SafeStagingCleanup {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$StagingPath,
+        [Parameter(Mandatory = $true)]
+        [bool]$OwnedByRun
+    )
+    if (-not $OwnedByRun) { return }
+
+    $item = Get-Item -LiteralPath $StagingPath -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) {
+        if (-not (Test-Path -LiteralPath $StagingPath)) { return }
+        Add-TrackedCreatedFile -Path $StagingPath
+        Record-Op "FAILED CLEANUP_STAGING_BACKUP: $StagingPath"
+        return
+    }
+    if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $item.PSIsContainer) {
+        Record-Op "FAILED CLEANUP_STAGING_BACKUP (unsafe object preserved): $StagingPath"
+        return
+    }
+    try {
+        Remove-Item -LiteralPath $StagingPath -ErrorAction Stop
+    } catch {
+        Add-TrackedCreatedFile -Path $StagingPath
+        Record-Op "FAILED CLEANUP_STAGING_BACKUP: $StagingPath"
+        return
+    }
+    if (Test-Path -LiteralPath $StagingPath) {
+        Add-TrackedCreatedFile -Path $StagingPath
+        Record-Op "FAILED CLEANUP_STAGING_BACKUP: $StagingPath"
+        return
+    }
+    Record-Op "CLEANED_STAGING_BACKUP: $StagingPath"
+}
+
 function Assert-NoReparseChain {
     param(
         [Parameter(Mandatory = $true)]
@@ -242,17 +284,90 @@ try {
     Write-Host "[TARGET] Mode=$Mode | DryRun=$($DryRun.IsPresent) | TargetDir=$ResolvedTarget"
 
     $Mappings = New-Object System.Collections.Generic.List[hashtable]
+    $ManifestPath = Join-Path $RepoRoot "MANIFEST.md"
+    if (-not (Test-Path -LiteralPath $ManifestPath)) {
+        throw "Missing MANIFEST.md at '$ManifestPath'."
+    }
+    $ManifestExpected = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $inFence = $false
+    foreach ($mline in (Get-Content -LiteralPath $ManifestPath -Encoding UTF8)) {
+        if ($mline -match '^\s{0,3}(`{3,}|~{3,})') {
+            $inFence = -not $inFence
+            continue
+        }
+        if ($inFence) { continue }
+        if ($mline -match '^\s*-\s+`([^`]+)`\s*$') {
+            $rawEntry = $matches[1].Trim()
+            if ([string]::IsNullOrWhiteSpace($rawEntry) -or $rawEntry.Contains('\') -or $rawEntry.StartsWith('/') -or ($rawEntry -match '^[A-Za-z]:') -or $rawEntry.Contains('//')) {
+                throw "Unsafe or non-canonical MANIFEST.md entry rejected: $rawEntry"
+            }
+            $segs = $rawEntry -split '/'
+            if ($segs -contains '' -or $segs -contains '.' -or $segs -contains '..') {
+                throw "Unsafe or non-canonical MANIFEST.md entry rejected: $rawEntry"
+            }
+            [void]$ManifestExpected.Add($rawEntry)
+        }
+    }
 
     function Add-TreeMapping {
         param([string]$SrcBase, [string]$DestBase)
+        $srcNorm = $SrcBase.Replace('\', '/').Trim('/')
+        $prefix = "$srcNorm/"
+        $expectedRelSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+        foreach ($me in $ManifestExpected) {
+            if ($me.StartsWith($prefix, [System.StringComparison]::Ordinal)) {
+                [void]$expectedRelSet.Add($me.Substring($prefix.Length))
+            }
+        }
+        if ($expectedRelSet.Count -eq 0) {
+            throw "No MANIFEST.md entries found under '$srcNorm'."
+        }
+
         $srcFull = Join-Path $RepoRoot $SrcBase
-        Get-ChildItem -LiteralPath $srcFull -Recurse -File | Sort-Object FullName | ForEach-Object {
-            $rel = $_.FullName.Substring($srcFull.Length).TrimStart('\', '/')
-            $Mappings.Add(@{
-                Source = $_.FullName
-                Dest   = (Join-Path $DestBase $rel)
-                Name   = $_.Name
-            })
+        Assert-NoReparseChain -FullPath $srcFull -ExpectDirectoryIfPresent
+        if (-not (Test-Path -LiteralPath $srcFull)) {
+            throw "Source directory missing after preflight validation: $srcFull"
+        }
+
+        $actualRelSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+        $collected = New-Object System.Collections.Generic.List[hashtable]
+        $dirStack = New-Object System.Collections.Generic.Stack[string]
+        $dirStack.Push($srcFull)
+        while ($dirStack.Count -gt 0) {
+            $currDir = $dirStack.Pop()
+            $dirItem = Get-Item -LiteralPath $currDir -Force
+            if ($dirItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                throw "Unsafe reparse point/symlink detected in source tree: $currDir"
+            }
+            $children = @(Get-ChildItem -LiteralPath $currDir -Force | Sort-Object Name)
+            foreach ($child in $children) {
+                if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                    throw "Unsafe reparse point/symlink detected in source tree: $($child.FullName)"
+                }
+                if ($child.PSIsContainer) {
+                    $dirStack.Push($child.FullName)
+                } else {
+                    $relWin = $child.FullName.Substring($srcFull.Length).TrimStart('\', '/')
+                    $relPosix = $relWin.Replace('\', '/')
+                    [void]$actualRelSet.Add($relPosix)
+                    $collected.Add(@{
+                        Source  = $child.FullName
+                        Dest    = (Join-Path $DestBase $relWin)
+                        Name    = $child.Name
+                        RelKey  = $relPosix
+                    })
+                }
+            }
+        }
+
+        $missingRels = @($expectedRelSet | Where-Object { -not $actualRelSet.Contains($_) } | Sort-Object)
+        $extraRels   = @($actualRelSet   | Where-Object { -not $expectedRelSet.Contains($_) } | Sort-Object)
+        if ($missingRels.Count -gt 0 -or $extraRels.Count -gt 0) {
+            throw "Source tree '$srcNorm' changed after preflight validation (missing=$($missingRels -join ','); extra=$($extraRels -join ','))."
+        }
+
+        foreach ($entry in ($collected | Sort-Object { $_.RelKey })) {
+            $Mappings.Add($entry)
         }
     }
 
@@ -271,7 +386,14 @@ try {
         $name = $m.Name
         $destParent = Split-Path -Path $dest -Parent
 
-        # Re-inspect entire chain up to destination parent immediately before every check/write
+        # Re-inspect source & destination parent immediately before every check/write
+        if (-not (Test-Path -LiteralPath $src)) {
+            throw "Source file disappeared during installation: $src"
+        }
+        $srcItem = Get-Item -LiteralPath $src -Force
+        if (($srcItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $srcItem.PSIsContainer) {
+            throw "Unsafe source object detected during installation: $src"
+        }
         Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
 
         $srcHash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
@@ -283,8 +405,49 @@ try {
             } else {
                 Ensure-SafeDirectory -TargetRoot $ResolvedTarget -DirPath $destParent
                 Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
-                Copy-Item -LiteralPath $src -Destination $dest
-                $script:CreatedFiles.Add($dest)
+                $stageId = [guid]::NewGuid().ToString("N").Substring(0, 12)
+                $stagePath = Assert-CanonicalContainment -TargetRoot $ResolvedTarget -CandidatePath "$dest.tmp.$stageId"
+                if (Test-Path -LiteralPath $stagePath) {
+                    throw "Staging path collision detected: $stagePath"
+                }
+                try {
+                    Copy-Item -LiteralPath $src -Destination $stagePath
+                } catch {
+                    if (Test-Path -LiteralPath $stagePath) {
+                        $stItem = Get-Item -LiteralPath $stagePath -Force -ErrorAction SilentlyContinue
+                        if ($null -ne $stItem -and (-not ($stItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) -and (-not $stItem.PSIsContainer)) {
+                            Add-TrackedCreatedFile -Path $stagePath
+                            Record-Op "FAILED STAGE_COPY (partial artifact tracked): $stagePath"
+                        }
+                    } else {
+                        Record-Op "FAILED COPY_CREATE: $dest"
+                    }
+                    throw
+                }
+                if (-not (Test-Path -LiteralPath $stagePath)) {
+                    Record-Op "FAILED COPY_CREATE: $dest"
+                    throw "Staging file was not created for '$dest'."
+                }
+                Add-TrackedCreatedFile -Path $stagePath
+                $stageHash = (Get-FileHash -LiteralPath $stagePath -Algorithm SHA256).Hash
+                if ($stageHash -ne $srcHash) {
+                    Record-Op "FAILED POST_COPY_HASH: $stagePath"
+                    throw "Verification hash mismatch on newly created file: $stagePath"
+                }
+                Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
+                if (Test-Path -LiteralPath $dest) {
+                    throw "Destination appeared unexpectedly before staging promotion: $dest"
+                }
+                try {
+                    Move-Item -LiteralPath $stagePath -Destination $dest -ErrorAction Stop
+                } catch {
+                    Record-Op "FAILED STAGE_PROMOTE: $dest"
+                    throw "Failed to promote staged file '$stagePath' -> '$dest': $($_.Exception.Message)"
+                }
+                $idxCreated = $script:CreatedFiles.IndexOf($stagePath)
+                if ($idxCreated -ge 0) {
+                    $script:CreatedFiles[$idxCreated] = $dest
+                }
                 $destHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
                 if ($destHash -ne $srcHash) {
                     Record-Op "FAILED POST_COPY_HASH: $dest"
@@ -350,27 +513,78 @@ try {
             Record-Op "FAILED BACKUP_COLLISION: $backupPath"
             throw "Backup destination already exists or is unsafe: '$backupPath'. Aborting without modifying destination."
         }
-        Copy-Item -LiteralPath $dest -Destination $backupPath
-        if (-not (Test-Path -LiteralPath $backupPath)) {
+        $bakStageId = [guid]::NewGuid().ToString("N").Substring(0, 12)
+        $bakStagePath = Assert-CanonicalContainment -TargetRoot $ResolvedTarget -CandidatePath "$backupPath.tmp.$bakStageId"
+        if (Test-Path -LiteralPath $bakStagePath) {
+            Record-Op "FAILED BACKUP_COLLISION: $bakStagePath"
+            throw "Backup staging path collision detected: '$bakStagePath'. Aborting without modifying destination."
+        }
+
+        $bakStageOwned = $false
+        try {
+            Copy-Item -LiteralPath $dest -Destination $bakStagePath
+        } catch {
+            if (Test-Path -LiteralPath $bakStagePath) {
+                $bsItem = Get-Item -LiteralPath $bakStagePath -Force -ErrorAction SilentlyContinue
+                if ($null -ne $bsItem -and (-not ($bsItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) -and (-not $bsItem.PSIsContainer)) {
+                    $bakStageOwned = $true
+                }
+            }
+            Invoke-SafeStagingCleanup -StagingPath $bakStagePath -OwnedByRun $bakStageOwned
+            Record-Op "FAILED BACKUP_CREATE: $dest"
+            throw "Backup creation failed for '$dest': $($_.Exception.Message). Aborting without modifying destination."
+        }
+        if (-not (Test-Path -LiteralPath $bakStagePath)) {
             Record-Op "FAILED BACKUP_CREATE: $dest"
             throw "Backup creation failed for '$dest'. Aborting without modifying destination."
         }
-        $bakHash = (Get-FileHash -LiteralPath $backupPath -Algorithm SHA256).Hash
+        $bsCreated = Get-Item -LiteralPath $bakStagePath -Force -ErrorAction SilentlyContinue
+        if ($null -eq $bsCreated -or ($bsCreated.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $bsCreated.PSIsContainer) {
+            Record-Op "FAILED BACKUP_CREATE: $dest"
+            throw "Unsafe staging backup object created at '$bakStagePath'. Aborting without modifying destination."
+        }
+        $bakStageOwned = $true
+        Record-Op "BACKUP_CREATED_UNVERIFIED: $bakStagePath"
+        $bakHash = (Get-FileHash -LiteralPath $bakStagePath -Algorithm SHA256).Hash
         if ($bakHash -ne $existingHash) {
+            Invoke-SafeStagingCleanup -StagingPath $bakStagePath -OwnedByRun $bakStageOwned
             Record-Op "FAILED BACKUP_HASH: $backupPath"
             throw "Backup hash verification failed for '$backupPath'. Aborting without modifying destination."
         }
+        if (Test-Path -LiteralPath $backupPath) {
+            Invoke-SafeStagingCleanup -StagingPath $bakStagePath -OwnedByRun $bakStageOwned
+            Record-Op "FAILED BACKUP_COLLISION: $backupPath"
+            throw "Backup destination appeared unexpectedly during staging: '$backupPath'."
+        }
+        try {
+            Move-Item -LiteralPath $bakStagePath -Destination $backupPath -ErrorAction Stop
+        } catch {
+            Invoke-SafeStagingCleanup -StagingPath $bakStagePath -OwnedByRun $bakStageOwned
+            Record-Op "FAILED BACKUP_CREATE: $backupPath"
+            throw "Failed to promote verified backup '$bakStagePath' -> '$backupPath': $($_.Exception.Message). Aborting without modifying destination."
+        }
+        $promotedBakHash = (Get-FileHash -LiteralPath $backupPath -Algorithm SHA256).Hash
+        if ($promotedBakHash -ne $existingHash) {
+            Record-Op "FAILED BACKUP_HASH: $backupPath"
+            throw "Promoted backup hash verification failed for '$backupPath'. Aborting without modifying destination."
+        }
+        $script:BackupPairs.Add(@{ Dest = $dest; Backup = $backupPath })
         Record-Op "BACKUP_VERIFIED: $backupPath"
 
-        Copy-Item -LiteralPath $src -Destination $dest -Force
+        Record-Op "REPLACEMENT_STARTED: $dest"
+        try {
+            Copy-Item -LiteralPath $src -Destination $dest -Force
+        } catch {
+            Record-Op "FAILED REPLACE_COPY: $dest (backup: $backupPath)"
+            throw "Replacement copy failed for '$dest': $($_.Exception.Message). Backup preserved at '$backupPath'."
+        }
+        Record-Op "REPLACEMENT_COMPLETED: $dest"
         $newHash = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
         if ($newHash -ne $srcHash) {
-            $script:BackupPairs.Add(@{ Dest = $dest; Backup = $backupPath })
             Record-Op "FAILED POST_COPY_HASH: $dest (backup: $backupPath)"
             throw "Post-copy hash verification failed for '$dest'. Backup preserved at '$backupPath'."
         }
         Write-Host "[UPDATED] $dest (backup: $backupPath)"
-        $script:BackupPairs.Add(@{ Dest = $dest; Backup = $backupPath })
         Record-Op "UPDATED: $dest (backup: $backupPath)"
     }
 } catch {

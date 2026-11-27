@@ -2,6 +2,13 @@
 
 All notable milestones for the public **Global Learning System** package are documented here.
 
+## [1.0.2] - 2026-11-27 (Post-Publication Remediation, Transaction Hardening & Final Release Gate)
+
+### Changed & Fixed
+- Hardened `scripts/install.ps1` with staged new-file creation (`PS-PARTIAL-NEW`), pre-replacement verified backup registration (`PS-PARTIAL-REPLACE`), collision-safe backup staging and verified cleanup error reporting (`PS-PARTIAL-BACKUP`, `PS-BACKUP-HASH`, `PS-CLEANUP-FAIL`, `PS-BACKUP-PROMOTE-FAIL`, `PS-CLEANUP-SILENT-FAIL`, `PS-STAGING-COLLISION`, `PS-REPARSE-SWAP`, `PS-DUP-RECOVERY`), and strict `MANIFEST.md` source parity (`PS-SOURCE-PARITY`), expanding `scripts/test_installer.ps1` to `34` isolated Windows tests.
+- Hardened `scripts/install.sh` with staged `.tmp` new-file creation (`SH-PARTIAL-NEW-STAGE`), collision-safe `.tmp` backup staging and `set -e`-safe verified cleanup/recovery (`SH-PARTIAL-BACKUP`, `SH-BACKUP-HASH`, `SH-PARTIAL-REPLACE`, `SH-CLEANUP-FAIL`, `SH-BACKUP-PROMOTE-FAIL`, `SH-CLEANUP-SILENT-FAIL`, `SH-MID-BACKUP-COLLISION`, `SH-SYMLINK-SWAP`, `SH-DUP-RECOVERY`), and `SH-SOURCE-PARITY`, expanding `scripts/test_installer.sh` to `41` isolated POSIX tests.
+- Strengthened `scripts/validate_package.py` (`V-12` comment-stripped structural & token enforcement plus duplicate manifest/privacy coverage; `37` unit tests in `scripts/test_validate_package.py`), hardened `.github/workflows/ci.yml` (`permissions: contents: read`, `timeout-minutes: 15`, PS 5.1 AST check, committed-tree `git diff --check`), updated `MANIFEST.md` (`80` files), and published `POST_PUBLICATION_*`, `FINAL_ENGINEERING_AUDIT.md`, and `FINAL_SECURITY_REVIEW.md`.
+
 ## [1.0.1] - 2026-11-26 / 2026-11-27 (Pre-Release Security, POSIX, & RC Hardening)
 
 ### Changed & Fixed

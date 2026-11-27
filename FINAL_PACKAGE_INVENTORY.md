@@ -1,7 +1,7 @@
 # Final Package Inventory — Global Learning System
 
 - **Date:** 2026-11-27
-- **Scope:** Authoritative inventory and role classification of all `74` files tracked in [MANIFEST.md](./MANIFEST.md).
+- **Scope:** Pre-publication authoritative inventory of the `74` files tracked in [MANIFEST.md](./MANIFEST.md) at commit `0a18e49c1cbdedeadac409ab2155bcbd81f03d8a`. *(Post-publication remediation subsequently added `.github/workflows/ci.yml` and `3` `POST_PUBLICATION_*` reports, bringing `MANIFEST.md` to `78` files; see [POST_PUBLICATION_REMEDIATION_REPORT.md](./POST_PUBLICATION_REMEDIATION_REPORT.md).)*
 
 ---
 

@@ -43,3 +43,22 @@
 - **Total Automated Isolated Tests Passed:** `23` (Windows installer) + `30` (Linux WSL2 POSIX installer) + `32` (Python validator unit) = **`85 / 85` PASS (`0` failed, `0` skipped)**.
 - **Package Validation (`validate_package.py --root .`):** `Scanned 74 files (2 plugins, 5 skills); errors=0, warnings=0, info=1` in `312 ms` (`exit=0`).
 - **macOS:** **`UNTESTED`** at runtime (`0` runs).
+
+---
+
+## 5. Final Release Gate Update (2026-11-27 — `GLS-FINAL-ENGINEERING-COMPLETION-005`)
+
+*Historical pre-publication `85`-test snapshot above (`3b71a56`) is preserved intact. Current verified state on base commit `0a18e49c1cbdedeadac409ab2155bcbd81f03d8a` expands automated coverage to **`112` isolated tests (`0` failed, `0` skipped)** across **`80` manifest files**:*
+
+| Suite / Check | Environment | Result & Exact Output Summary | Exit Code | Evidence Label |
+|---|---|---|---:|---|
+| **Windows PS 5.1 AST** | Windows 11 Pro (`PS 5.1`) | `AST_ERRORS_INSTALL=0 AST_ERRORS_TEST=0` | `0` | `RUNTIME-TESTED` |
+| **Windows Installer Suite** | Windows 11 Pro (`PS 5.1`) | `INSTALLER_TEST_SUMMARY: passed=34 failed=0 skipped=0` ([scripts/test_installer.ps1](./scripts/test_installer.ps1)) | `0` | `RUNTIME-TESTED` |
+| **POSIX Syntax & LF Check** | WSL2 Ubuntu (`Bash 5.3.9`) | `bash -n` on `install.sh` & `test_installer.sh` (`0` errors, `0` CRLF bytes) | `0` | `RUNTIME-TESTED` |
+| **POSIX Installer Suite** | WSL2 Ubuntu (`Bash 5.3.9`) | `POSIX_INSTALLER_TEST_SUMMARY: passed=41 failed=0` ([scripts/test_installer.sh](./scripts/test_installer.sh)) | `0` | `RUNTIME-TESTED` |
+| **Validator Unit Suite (Win)** | Windows 11 Pro (`Python 3.12`) | `Ran 37 tests in 14.585s -> OK` ([scripts/test_validate_package.py](./scripts/test_validate_package.py)) | `0` | `RUNTIME-TESTED` |
+| **Validator Unit Suite (WSL2)** | WSL2 Ubuntu (`Python 3.14.4`) | `Ran 37 tests in 21.056s -> OK` ([scripts/test_validate_package.py](./scripts/test_validate_package.py)) | `0` | `RUNTIME-TESTED` |
+| **Package & Manifest Check** | Windows & WSL2 Python | `Scanned 80 files (2 plugins, 5 skills); errors=0, warnings=0` | `0` | `RUNTIME-TESTED` |
+| **Integrity, Privacy & Git** | Windows + Git | `80/80` manifest parity, `11/11` `<GEMINI_CONFIG>` hashes intact, sibling untouched, `git diff --check` & empty-tree whitespace check exit `0` | `0` | `RUNTIME-TESTED` |
+| **macOS Bash 3.2** | Unavailable | `0` runtime runs | `N/A` | `NOT-TESTED` *(runtime)* / `STATICALLY-REVIEWED` |
+| **GitHub Actions CI** | [.github/workflows/ci.yml](./.github/workflows/ci.yml) | Local config validated only (unpushed) | `N/A` | `NOT-TESTED` |

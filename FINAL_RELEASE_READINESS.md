@@ -1,7 +1,8 @@
 # Final Release Readiness — Global Learning System
 
 - **Date:** 2026-11-27
-- **Scope:** Release-candidate readiness assessment (`origin/main` at `3b71a56`; uncommitted working tree ready for maintainer review).
+- **Scope:** Pre-publication release-candidate readiness assessment *(historical snapshot at `origin/main` `3b71a56` before `0a18e49c1cbdedeadac409ab2155bcbd81f03d8a` was committed & pushed)*.
+- **Post-Publication & Final Gate Update (2026-11-27):** Commit `0a18e49c` was subsequently pushed to `main` (`v1.0.1`, no GitHub tag/Release created). Subsequent missions (`GLS-POST-RELEASE-AUDIT-001`, `GLS-FINAL-DEFECT-CLOSURE-003`, `GLS-FINAL-ENGINEERING-COMPLETION-005`) expanded verification to **`112` isolated tests (`34` PS + `41` POSIX + `37` validator)** across **`80` manifest files**; see Section 4 below plus [FINAL_ENGINEERING_AUDIT.md](./FINAL_ENGINEERING_AUDIT.md), [FINAL_SECURITY_REVIEW.md](./FINAL_SECURITY_REVIEW.md), and [POST_PUBLICATION_REMEDIATION_REPORT.md](./POST_PUBLICATION_REMEDIATION_REPORT.md).
 - **Final Classification:** **B. `READY FOR RELEASE REVIEW WITH DOCUMENTED LIMITATIONS`**
 
 ---
@@ -33,3 +34,17 @@
 
 1. **Authorized Next Step (Human Maintainer Only):** Review `git status` and `git diff`, optionally execute the macOS verification commands on a real macOS host, and then authorize Phase 5 commit/tag/push if satisfied with the documented `macOS UNTESTED` boundary.
 2. **Prohibited Actions Observed:** Nothing has been committed, pushed, tagged, or published.
+
+---
+
+## 4. Final Engineering Release Gate Addendum (`GLS-FINAL-ENGINEERING-COMPLETION-005` — 2026-11-27)
+
+- **Release Decision:** **`APPROVED WITH DOCUMENTED LIMITATIONS`** *(zero unresolved `CRITICAL`, `HIGH`, or `MEDIUM` defects)*.
+- **Verified Current Baseline (`0a18e49`, uncommitted local updates preserved):**
+  - Windows (`PS 5.1`, `Python 3.12`): `34 / 34` installer tests + `37 / 37` validator tests + AST (`exit=0`). (`RUNTIME-TESTED`)
+  - Linux WSL2 (`Bash 5.3.9`, `Python 3.14.4`): `41 / 41` POSIX installer tests + `37 / 37` validator tests + `bash -n` (`exit=0`, `0` CRLF). (`RUNTIME-TESTED`)
+  - Manifest & Runtime Payload: `80 / 80` files in [MANIFEST.md](./MANIFEST.md) (`0` errors, `0` warnings; `15` runtime payload files). (`RUNTIME-TESTED`)
+  - Integrity & Privacy: `0` leaks/secrets (`V-09`/`V-10`); `11 / 11` `<GEMINI_CONFIG>` hashes matched; sibling workspace untouched; `git diff --check` and empty-tree check `exit=0`. (`RUNTIME-TESTED`)
+  - GitHub Actions CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)): `NOT-TESTED` on live runners (`permissions: contents: read`, `timeout-minutes: 15`, `STATICALLY-REVIEWED`).
+  - macOS Bash 3.2: `NOT-TESTED` at runtime (`STATICALLY-REVIEWED` only).
+  - Remaining Low/Accepted Risks: User-space TOCTOU (`ACCEPTED-RISK`), pre-copy PID+RANDOM collision in `install.sh` (`STATICALLY-REVIEWED`), documented in [FINAL_KNOWN_LIMITATIONS.md](./FINAL_KNOWN_LIMITATIONS.md).

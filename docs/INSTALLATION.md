@@ -46,9 +46,9 @@ python .\scripts\validate_package.py
 
 ## 4. Linux / macOS Installation (`scripts/install.sh`)
 
-> **Platform Status (2026-11-26):**
+> **Platform Status (2026-11-27):**
 >
-> - **Linux (WSL2 Ubuntu `26.04.1 LTS`):** Runtime verified (`30 / 30` isolated tests in `scripts/test_installer.sh` passed).
+> - **Linux (WSL2 Ubuntu `26.04.1 LTS`):** Runtime verified (`41 / 41` isolated tests in `scripts/test_installer.sh` passed).
 > - **macOS:** Runtime **`UNTESTED`** (no macOS host/VM available); **macOS Bash `3.2` compatibility rests on static review only** until independently runtime-tested. Inspect and test with `--dry-run` against an isolated directory first.
 
 - **Pure-POSIX Component Inspection:** Avoids GNU-only `realpath` / `readlink -f` flags; walks every component from `/` down to the destination rejecting symlinks and comparing physical `pwd -P` resolution.

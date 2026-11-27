@@ -1,0 +1,54 @@
+name: Global Learning System Verification
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Package & manifest validation
+        run: python -B scripts/validate_package.py --root .
+      - name: Python validator unit tests
+        run: python -B scripts/test_validate_package.py
+      - name: Bash syntax check
+        run: |
+          bash -n scripts/install.sh
+          bash -n scripts/test_installer.sh
+      - name: POSIX installer security & rollback tests (Linux)
+        run: bash scripts/test_installer.sh
+      - name: Committed tree whitespace hygiene check
+        run: git diff --check 4b825dc642cb6eb9a060e54bf8d69288fbee4904 HEAD
+
+  windows-verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: PowerShell 5.1 AST syntax check
+        run: |
+          powershell.exe -NoProfile -Command '
+            $e1 = $null; $null = [System.Management.Automation.Language.Parser]::ParseFile("scripts\install.ps1", [ref]$null, [ref]$e1);
+            $e2 = $null; $null = [System.Management.Automation.Language.Parser]::ParseFile("scripts\test_installer.ps1", [ref]$null, [ref]$e2);
+            if ($e1.Count -ne 0 -or $e2.Count -ne 0) { exit 1 }
+          '
+      - name: Package & manifest validation
+        run: python -B scripts\validate_package.py --root .
+      - name: Python validator unit tests
+        run: python -B scripts\test_validate_package.py
+      - name: PowerShell installer security & rollback tests (Windows)
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer.ps1

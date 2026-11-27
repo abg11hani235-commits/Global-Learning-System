@@ -24,11 +24,11 @@ See [policy-d-ablation-metrics.md](../experiments/benchmarks/policy-d-ablation-m
 | **Windows Installer Security Suite (`scripts/test_installer.ps1`)** | **`TESTED`** | `16` isolated temp tests (`9` path/reparse/quote + `7` failure-injection/rollback) | All executed inside `$env:TEMP`; never touches live `<GEMINI_CONFIG>` |
 | **POSIX Installer (`scripts/install.sh`, Phase 3.1 Baseline)** | **`UNTESTED`** *(Static `V-12` only at Phase 3.1)* | Passed static safety checks (`V-12`) | Historical Phase 3.1 state; superseded for Linux by Phases 4.6–4.7 below |
 
-## Phase 4.6–4.7 Cross-Platform Installer Verification (2026-11-26)
+## Phase 4.6–4.7 & Final Engineering Gate Verification (2026-11-26 / 2026-11-27)
 
 | Platform / Component | Classification | Coverage & Result | Honest Scope Notes |
 |---|---|---|---|
-| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`)** | `23 / 23` in `scripts/test_installer.ps1` (`exit=0`) + `32 / 32` validator unit tests | Executed on Windows 11 Pro (`PS 5.1`, `$env:TEMP`); never touches `<GEMINI_CONFIG>` |
-| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`)** | `30 / 30` in `scripts/test_installer.sh` (`exit=0`) + `bash -n` (`exit=0`) | Executed in WSL2 `Ubuntu 26.04.1 LTS` (`/tmp` disposable dirs) |
+| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`)** | `34 / 34` in `scripts/test_installer.ps1` (`exit=0`) + `37 / 37` validator unit tests | Executed on Windows 11 Pro (`PS 5.1`, `$env:TEMP`); never touches `<GEMINI_CONFIG>` |
+| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`)** | `41 / 41` in `scripts/test_installer.sh` (`exit=0`) + `bash -n` (`exit=0`) | Executed in WSL2 `Ubuntu 26.04.1 LTS` (`/tmp` disposable dirs) |
 | **macOS (`scripts/install.sh`)** | **Runtime `UNTESTED`** | `0` runtime runs (`UNTESTED`) | No macOS host/VM available; BSD utilities unverified at runtime |
 | **macOS Bash 3.2 Compatibility** | **Static Review Only (`UNTESTED` at runtime)** | Static audit (`POSIX-03`, `POSIX-05`, `P461-02`) | Requires real macOS Bash `3.2.57` execution before claiming runtime support |

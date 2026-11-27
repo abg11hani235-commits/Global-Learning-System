@@ -26,11 +26,17 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `PHASE_4_7_1_ADVERSARIAL_AUDIT.md`
 - `PHASE_4_7_1_TEST_RESULTS.md`
 - `FINAL_COMPLETION_REPORT.md`
+- `FINAL_ENGINEERING_AUDIT.md`
 - `FINAL_SECURITY_AUDIT.md`
+- `FINAL_SECURITY_REVIEW.md`
 - `FINAL_TEST_RESULTS.md`
 - `FINAL_RELEASE_READINESS.md`
 - `FINAL_PACKAGE_INVENTORY.md`
 - `FINAL_KNOWN_LIMITATIONS.md`
+- `POST_PUBLICATION_REMEDIATION_REPORT.md`
+- `POST_PUBLICATION_TEST_RESULTS.md`
+- `POST_PUBLICATION_SECURITY_REVIEW.md`
+- `.github/workflows/ci.yml`
 
 ## Plugins (`2`)
 - `plugins/continuous-learning/plugin.json`
