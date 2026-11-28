@@ -1,8 +1,20 @@
 # Validation Summary
 
-This summary consolidates empirical findings from sanitized evaluation logs without combining separate test populations into a single blended metric or disclosing private repository details.
+This summary is the single source of truth for current package test counts, manifest scope, and commit-pinned execution status, alongside sanitized empirical retrieval benchmarks. Separate test populations are never blended into one headline metric.
 
-## Per-Phase Evaluation Matrix
+## Canonical Verification Counts (Pinned Status)
+
+| Component / Suite | Count | Tested At Commit | Host / Runtime & Result | Status Relative to Docs Commit |
+|---|---|---|---|---|
+| **Manifest Tracked Files** ([MANIFEST.md](../MANIFEST.md)) | **`93`** | `HEAD` | `93` files scanned (`2` plugins, `5` skills), `0` errors, `0` warnings | Re-run at `HEAD` |
+| **Validator Unit Suite** ([test_validate_package.py](../scripts/test_validate_package.py)) | **`40`** | `HEAD` | Windows (`Python 3.12.10`): `40 / 40 OK` (`0` failed); WSL2 (`Python 3.14.4`): `40 / 40 OK` at `74f0f27` | Windows re-run at `HEAD`; WSL2 verified at `74f0f27` *(not re-run at `HEAD`)* |
+| **Windows Installer Suite** ([test_installer.ps1](../scripts/test_installer.ps1)) | **`39`** | `74f0f27` | Windows `11 Pro (10.0.26300)`, `PowerShell 5.1.26100.9818`: `39 passed, 0 failed, 0 skipped` (`exit=0`; AST `0` errors) | Verified at `74f0f27`, **not re-run at `HEAD`** *(PS scripts unchanged since `74f0f27`)* |
+| **POSIX Installer Suite** ([test_installer.sh](../scripts/test_installer.sh)) | **`43`** | `2acf5d8` *(Linux WSL2)* | WSL2 `Ubuntu 26.04.1 LTS` (`Linux 6.18.58.1-microsoft-standard-WSL2 x86_64`, `GNU bash 5.3.9`): `RUNNING_WITH=/bin/bash 5.3.9(1)-release`, `43 passed, 0 failed` (`exit=0`); `bash -n` `exit=0`; **macOS `/bin/bash 3.2`: `UNTESTED`** | Linux verified at `2acf5d8` *(after Step 0a `test_installer.sh` edit)*, **not re-run at `HEAD`**; macOS **`UNTESTED`** |
+| **GitHub Actions CI (`linux-verify`, `windows-verify`)** ([ci.yml](../.github/workflows/ci.yml)) | — | `8078a5c` *(Run `45964701145`)* | Remote `ubuntu-latest` & `windows-latest` passed on `8078a5c` | **verified at `8078a5c`, not re-run at `HEAD`** (`macos-verify` **`UNTESTED`**) |
+
+> Local commit hashes referenced above (`74f0f27` full 3-suite baseline and `2acf5d8` Step 0a POSIX re-run) are direct ancestors on `main` and will exist on GitHub when pushed. Only docs (`README.md`, `docs/VALIDATION_SUMMARY.md`) changed after `5ffe549`.
+
+## Per-Phase Empirical Retrieval & Lifecycle Matrix
 
 | Phase / Experiment | Context & Token Baseline | Sample / Denominator | Observed Outcome | Classification & Caveats |
 |---|---|---|---|---|
@@ -13,22 +25,4 @@ This summary consolidates empirical findings from sanitized evaluation logs with
 | **5. Persistent Learning Lifecycle** | Live `self` subagents | `1` real-mistake full cycle + `1` simulated CSV BOM cycle | Real cycle: **`1 / 1`** full proposal -> STOP gate -> `.bak` -> disk read-back -> fresh-context retrieval. CSV BOM: **`PARTIAL`** (steps 1–6 verified; simulated premise; zero writes) | Multi-cycle autonomous learning not stress-tested |
 | **6. Top-Level IDE Chat & Multi-Workspace Switching** | IDE UI / Multiple Open Workspaces | `0` runs | **`UNTESTED`** | Cannot be claimed from subagent runs |
 
-See [policy-d-ablation-metrics.md](../experiments/benchmarks/policy-d-ablation-metrics.md) and [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) for detailed breakdowns.
-
-## Phase 3.1 Tooling & Security Verification
-
-| Suite / Check | Classification | Coverage & Result | Honest Scope Notes |
-|---|---|---|---|
-| **Package Validator (`scripts/validate_package.py`)** | **`TESTED`** | `V-01`–`V-13` read-only checks on `58` manifest files | Rejects symlinks/junctions/reparse points, `file://`, root escapes, personal paths, backups, credentials |
-| **Validator Unit Suite (`scripts/test_validate_package.py`)** | **`TESTED`** | `31` focused unit tests (`exit=0`) | Covers inline/image/reference links, URL-encoded/spaced paths, nested parens, escapes, tilde fences, duplicate anchors, HTML warnings, local-drive leak check, read-only parity |
-| **Windows Installer Security Suite (`scripts/test_installer.ps1`)** | **`TESTED`** | `16` isolated temp tests (`9` path/reparse/quote + `7` failure-injection/rollback) | All executed inside `$env:TEMP`; never touches live `<GEMINI_CONFIG>` |
-| **POSIX Installer (`scripts/install.sh`, Phase 3.1 Baseline)** | **`UNTESTED`** *(Static `V-12` only at Phase 3.1)* | Passed static safety checks (`V-12`) | Historical Phase 3.1 state; superseded for Linux by Phases 4.6–4.7 below |
-
-## Phase 4.6–4.7 & Final Engineering Gate Verification (2026-11-26 / 2026-11-27)
-
-| Platform / Component | Classification | Coverage & Result | Honest Scope Notes |
-|---|---|---|---|
-| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`)** | `34 / 34` in `scripts/test_installer.ps1` (`exit=0`) + `37 / 37` validator unit tests | Executed on Windows 11 Pro (`PS 5.1`, `$env:TEMP`); never touches `<GEMINI_CONFIG>` |
-| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`)** | `41 / 41` in `scripts/test_installer.sh` (`exit=0`) + `bash -n` (`exit=0`) | Executed in WSL2 `Ubuntu 26.04.1 LTS` (`/tmp` disposable dirs) |
-| **macOS (`scripts/install.sh`)** | **Runtime `UNTESTED`** | `0` runtime runs (`UNTESTED`) | No macOS host/VM available; BSD utilities unverified at runtime |
-| **macOS Bash 3.2 Compatibility** | **Static Review Only (`UNTESTED` at runtime)** | Static audit (`POSIX-03`, `POSIX-05`, `P461-02`) | Requires real macOS Bash `3.2.57` execution before claiming runtime support |
+See [policy-d-ablation-metrics.md](../experiments/benchmarks/policy-d-ablation-metrics.md), [SECURITY_REVIEW.md](./SECURITY_REVIEW.md), [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), and [audit-history/README.md](./audit-history/README.md) for historical snapshots (`pre-3b71a56` through `729c56b`).

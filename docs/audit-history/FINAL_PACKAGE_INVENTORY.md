@@ -1,7 +1,9 @@
+> Historical snapshot at commit `0a18e49 (v1.0.1)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Final Package Inventory — Global Learning System
 
 - **Date:** 2026-11-27
-- **Scope:** Pre-publication authoritative inventory of the `74` files tracked in [MANIFEST.md](./MANIFEST.md) at commit `0a18e49c1cbdedeadac409ab2155bcbd81f03d8a`. *(Post-publication remediation subsequently added `.github/workflows/ci.yml` and `3` `POST_PUBLICATION_*` reports, bringing `MANIFEST.md` to `78` files; see [POST_PUBLICATION_REMEDIATION_REPORT.md](./POST_PUBLICATION_REMEDIATION_REPORT.md).)*
+- **Scope:** Pre-publication authoritative inventory of the `74` files tracked in [MANIFEST.md](../../MANIFEST.md) at commit `0a18e49c1cbdedeadac409ab2155bcbd81f03d8a`. *(Post-publication remediation subsequently added `.github/workflows/ci.yml` and `3` `POST_PUBLICATION_*` reports, bringing `MANIFEST.md` to `78` files; see [POST_PUBLICATION_REMEDIATION_REPORT.md](./POST_PUBLICATION_REMEDIATION_REPORT.md).)*
 
 ---
 
@@ -14,7 +16,7 @@
 | **Guides, Templates, Examples, Prompts, Experiments** | **`28`** | No (Reference/adoption assets) | `docs/*` (`5`), `templates/*` (`5`), `examples/*` (`4`), `prompts/*` (`11`), `experiments/*` (`3`) |
 | **Verification Test Suites** | **`3`** | No (Test scripts) | `scripts/test_validate_package.py`, `scripts/test_installer.ps1`, `scripts/test_installer.sh` |
 | **Phase & Audit Reports** | **`17`** | No (Engineering audit trail) | `PHASE_3_IMPLEMENTATION_REPORT.md`, `PHASE_3_1_HARDENING_REPORT.md`, `PHASE_4_6_*` (`2`), `PHASE_4_6_1_*` (`2`), `PHASE_4_7_*` (`3`), `PHASE_4_7_1_*` (`2`), `FINAL_*` (`6`) |
-| **Total** | **`74`** | — | Matches [MANIFEST.md](./MANIFEST.md) `1:1` (`0` missing, `0` unexpected, `0` duplicates) |
+| **Total** | **`74`** | — | Matches [MANIFEST.md](../../MANIFEST.md) `1:1` (`0` missing, `0` unexpected, `0` duplicates) |
 
 ---
 

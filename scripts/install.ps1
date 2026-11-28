@@ -42,6 +42,52 @@ function Add-TrackedCreatedFile {
     }
 }
 
+function Get-PathObjectState {
+    param([Parameter(Mandatory = $true)][string]$LiteralPath)
+    $state = @{
+        Exists      = $false
+        IsReparse   = $false
+        IsDirectory = $false
+        Item        = $null
+    }
+    try {
+        if (Test-Path -LiteralPath $LiteralPath) {
+            $state.Exists = $true
+        }
+    } catch {
+        throw "Path inspection failed for '$LiteralPath': $($_.Exception.Message)"
+    }
+    try {
+        $attrs = [System.IO.File]::GetAttributes($LiteralPath)
+        $state.Exists = $true
+        if ($attrs -band [System.IO.FileAttributes]::ReparsePoint) { $state.IsReparse = $true }
+        if ($attrs -band [System.IO.FileAttributes]::Directory) { $state.IsDirectory = $true }
+    } catch {
+        $ex = $_.Exception
+        $inner = if ($ex -is [System.Management.Automation.MethodInvocationException] -and $null -ne $ex.InnerException) { $ex.InnerException } else { $ex }
+        if (($inner -isnot [System.IO.FileNotFoundException]) -and ($inner -isnot [System.IO.DirectoryNotFoundException])) {
+            throw "Failed to inspect path attributes for '$LiteralPath': $($inner.Message)"
+        }
+    }
+    if ($state.IsReparse) {
+        return $state
+    }
+    try {
+        $gi = Get-Item -LiteralPath $LiteralPath -Force -ErrorAction Stop
+        if ($null -ne $gi) {
+            $state.Exists = $true
+            $state.Item = $gi
+            if ($gi.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $state.IsReparse = $true }
+            if ($gi.PSIsContainer) { $state.IsDirectory = $true }
+        }
+    } catch [System.Management.Automation.ItemNotFoundException] {
+        # Not found via PS provider; if GetAttributes saw a dangling entry, Exists remains $true.
+    } catch {
+        throw "Path inspection inconclusive for '$LiteralPath': $($_.Exception.Message)"
+    }
+    return $state
+}
+
 function Invoke-SafeStagingCleanup {
     param(
         [Parameter(Mandatory = $true)]
@@ -51,14 +97,9 @@ function Invoke-SafeStagingCleanup {
     )
     if (-not $OwnedByRun) { return }
 
-    $item = Get-Item -LiteralPath $StagingPath -Force -ErrorAction SilentlyContinue
-    if ($null -eq $item) {
-        if (-not (Test-Path -LiteralPath $StagingPath)) { return }
-        Add-TrackedCreatedFile -Path $StagingPath
-        Record-Op "FAILED CLEANUP_STAGING_BACKUP: $StagingPath"
-        return
-    }
-    if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $item.PSIsContainer) {
+    $st = Get-PathObjectState -LiteralPath $StagingPath
+    if (-not $st.Exists) { return }
+    if ($st.IsReparse -or $st.IsDirectory) {
         Record-Op "FAILED CLEANUP_STAGING_BACKUP (unsafe object preserved): $StagingPath"
         return
     }
@@ -69,7 +110,7 @@ function Invoke-SafeStagingCleanup {
         Record-Op "FAILED CLEANUP_STAGING_BACKUP: $StagingPath"
         return
     }
-    if (Test-Path -LiteralPath $StagingPath) {
+    if ((Get-PathObjectState -LiteralPath $StagingPath).Exists) {
         Add-TrackedCreatedFile -Path $StagingPath
         Record-Op "FAILED CLEANUP_STAGING_BACKUP: $StagingPath"
         return
@@ -109,26 +150,12 @@ function Assert-NoReparseChain {
     }
 
     foreach ($comp in $candidates) {
-        $exists = $false
-        try {
-            $exists = Test-Path -LiteralPath $comp
-        } catch {
-            throw "Path inspection failed for '$comp': $($_.Exception.Message)"
-        }
-        if ($exists) {
-            $item = $null
-            try {
-                $item = Get-Item -LiteralPath $comp -Force
-            } catch {
-                throw "Failed to inspect attributes of '$comp': $($_.Exception.Message)"
-            }
-            if ($null -eq $item) {
-                throw "Failed to inspect attributes of '$comp' (null item)."
-            }
-            if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        $compState = Get-PathObjectState -LiteralPath $comp
+        if ($compState.Exists) {
+            if ($compState.IsReparse) {
                 throw "Unsafe path component rejected (symbolic link, junction, or reparse point at '$comp')"
             }
-            if ($ExpectDirectoryIfPresent -and (-not $item.PSIsContainer)) {
+            if ($ExpectDirectoryIfPresent -and (-not $compState.IsDirectory)) {
                 throw "Unsafe target rejected (exists as a file instead of directory): $comp"
             }
         }
@@ -193,7 +220,11 @@ function Ensure-SafeDirectory {
 
     $rootTrim = $TargetRoot.TrimEnd('\')
     if ($canonDir.Equals($rootTrim, [System.StringComparison]::OrdinalIgnoreCase)) {
-        if (-not (Test-Path -LiteralPath $rootTrim)) {
+        $rootSt = Get-PathObjectState -LiteralPath $rootTrim
+        if ($rootSt.IsReparse) {
+            throw "Unsafe path component rejected (symbolic link, junction, or reparse point at '$rootTrim')"
+        }
+        if (-not $rootSt.Exists) {
             New-Item -ItemType Directory -Path $rootTrim -Force | Out-Null
             Assert-NoReparseChain -FullPath $rootTrim -ExpectDirectoryIfPresent
         }
@@ -202,14 +233,19 @@ function Ensure-SafeDirectory {
 
     $rel = $canonDir.Substring($rootTrim.Length).TrimStart('\')
     $curr = $rootTrim
-    if (-not (Test-Path -LiteralPath $curr)) {
+    $currSt = Get-PathObjectState -LiteralPath $curr
+    if ($currSt.IsReparse) {
+        throw "Unsafe path component rejected (symbolic link, junction, or reparse point at '$curr')"
+    }
+    if (-not $currSt.Exists) {
         New-Item -ItemType Directory -Path $curr -Force | Out-Null
         Assert-NoReparseChain -FullPath $curr -ExpectDirectoryIfPresent
     }
     foreach ($seg in ($rel -split '\\')) {
         if ([string]::IsNullOrWhiteSpace($seg)) { continue }
         $curr = Join-Path $curr $seg
-        if (Test-Path -LiteralPath $curr) {
+        $segSt = Get-PathObjectState -LiteralPath $curr
+        if ($segSt.Exists) {
             Assert-NoReparseChain -FullPath $curr -ExpectDirectoryIfPresent
         } else {
             New-Item -ItemType Directory -Path $curr -Force | Out-Null
@@ -387,18 +423,19 @@ try {
         $destParent = Split-Path -Path $dest -Parent
 
         # Re-inspect source & destination parent immediately before every check/write
-        if (-not (Test-Path -LiteralPath $src)) {
+        $srcState = Get-PathObjectState -LiteralPath $src
+        if (-not $srcState.Exists) {
             throw "Source file disappeared during installation: $src"
         }
-        $srcItem = Get-Item -LiteralPath $src -Force
-        if (($srcItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $srcItem.PSIsContainer) {
+        if ($srcState.IsReparse -or $srcState.IsDirectory) {
             throw "Unsafe source object detected during installation: $src"
         }
         Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
 
         $srcHash = (Get-FileHash -LiteralPath $src -Algorithm SHA256).Hash
 
-        if (-not (Test-Path -LiteralPath $dest)) {
+        $destState = Get-PathObjectState -LiteralPath $dest
+        if (-not $destState.Exists) {
             if ($DryRun) {
                 Write-Host "[DRY-RUN][NEW] $dest"
                 Record-Op "DRY-RUN CREATE: $dest"
@@ -407,15 +444,15 @@ try {
                 Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
                 $stageId = [guid]::NewGuid().ToString("N").Substring(0, 12)
                 $stagePath = Assert-CanonicalContainment -TargetRoot $ResolvedTarget -CandidatePath "$dest.tmp.$stageId"
-                if (Test-Path -LiteralPath $stagePath) {
+                if ((Get-PathObjectState -LiteralPath $stagePath).Exists) {
                     throw "Staging path collision detected: $stagePath"
                 }
                 try {
                     Copy-Item -LiteralPath $src -Destination $stagePath
                 } catch {
-                    if (Test-Path -LiteralPath $stagePath) {
-                        $stItem = Get-Item -LiteralPath $stagePath -Force -ErrorAction SilentlyContinue
-                        if ($null -ne $stItem -and (-not ($stItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) -and (-not $stItem.PSIsContainer)) {
+                    $stCatch = Get-PathObjectState -LiteralPath $stagePath
+                    if ($stCatch.Exists) {
+                        if ((-not $stCatch.IsReparse) -and (-not $stCatch.IsDirectory)) {
                             Add-TrackedCreatedFile -Path $stagePath
                             Record-Op "FAILED STAGE_COPY (partial artifact tracked): $stagePath"
                         }
@@ -424,9 +461,10 @@ try {
                     }
                     throw
                 }
-                if (-not (Test-Path -LiteralPath $stagePath)) {
+                $stPost = Get-PathObjectState -LiteralPath $stagePath
+                if (-not $stPost.Exists -or $stPost.IsReparse -or $stPost.IsDirectory) {
                     Record-Op "FAILED COPY_CREATE: $dest"
-                    throw "Staging file was not created for '$dest'."
+                    throw "Staging file was not created safely for '$dest'."
                 }
                 Add-TrackedCreatedFile -Path $stagePath
                 $stageHash = (Get-FileHash -LiteralPath $stagePath -Algorithm SHA256).Hash
@@ -435,7 +473,12 @@ try {
                     throw "Verification hash mismatch on newly created file: $stagePath"
                 }
                 Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
-                if (Test-Path -LiteralPath $dest) {
+                $destPrePromote = Get-PathObjectState -LiteralPath $dest
+                if ($destPrePromote.Exists) {
+                    if ($destPrePromote.IsReparse) {
+                        throw "Unsafe destination file rejected (symlink/reparse point): $dest"
+                    }
+                    Record-Op "FAILED STAGE_PROMOTE_COLLISION: $dest"
                     throw "Destination appeared unexpectedly before staging promotion: $dest"
                 }
                 try {
@@ -459,14 +502,10 @@ try {
             continue
         }
 
-        $destItem = Get-Item -LiteralPath $dest -Force
-        if ($null -eq $destItem) {
-            throw "Failed to inspect destination file '$dest'."
-        }
-        if ($destItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        if ($destState.IsReparse) {
             throw "Unsafe destination file rejected (symlink/reparse point): $dest"
         }
-        if ($destItem.PSIsContainer) {
+        if ($destState.IsDirectory) {
             throw "Unsafe destination rejected (directory exists where file expected): $dest"
         }
 
@@ -509,13 +548,13 @@ try {
         }
 
         Assert-NoReparseChain -FullPath $destParent -ExpectDirectoryIfPresent
-        if (Test-Path -LiteralPath $backupPath) {
+        if ((Get-PathObjectState -LiteralPath $backupPath).Exists) {
             Record-Op "FAILED BACKUP_COLLISION: $backupPath"
             throw "Backup destination already exists or is unsafe: '$backupPath'. Aborting without modifying destination."
         }
         $bakStageId = [guid]::NewGuid().ToString("N").Substring(0, 12)
         $bakStagePath = Assert-CanonicalContainment -TargetRoot $ResolvedTarget -CandidatePath "$backupPath.tmp.$bakStageId"
-        if (Test-Path -LiteralPath $bakStagePath) {
+        if ((Get-PathObjectState -LiteralPath $bakStagePath).Exists) {
             Record-Op "FAILED BACKUP_COLLISION: $bakStagePath"
             throw "Backup staging path collision detected: '$bakStagePath'. Aborting without modifying destination."
         }
@@ -524,9 +563,9 @@ try {
         try {
             Copy-Item -LiteralPath $dest -Destination $bakStagePath
         } catch {
-            if (Test-Path -LiteralPath $bakStagePath) {
-                $bsItem = Get-Item -LiteralPath $bakStagePath -Force -ErrorAction SilentlyContinue
-                if ($null -ne $bsItem -and (-not ($bsItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) -and (-not $bsItem.PSIsContainer)) {
+            $bsCatch = Get-PathObjectState -LiteralPath $bakStagePath
+            if ($bsCatch.Exists) {
+                if ((-not $bsCatch.IsReparse) -and (-not $bsCatch.IsDirectory)) {
                     $bakStageOwned = $true
                 }
             }
@@ -534,12 +573,12 @@ try {
             Record-Op "FAILED BACKUP_CREATE: $dest"
             throw "Backup creation failed for '$dest': $($_.Exception.Message). Aborting without modifying destination."
         }
-        if (-not (Test-Path -LiteralPath $bakStagePath)) {
+        $bsCreated = Get-PathObjectState -LiteralPath $bakStagePath
+        if (-not $bsCreated.Exists) {
             Record-Op "FAILED BACKUP_CREATE: $dest"
             throw "Backup creation failed for '$dest'. Aborting without modifying destination."
         }
-        $bsCreated = Get-Item -LiteralPath $bakStagePath -Force -ErrorAction SilentlyContinue
-        if ($null -eq $bsCreated -or ($bsCreated.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or $bsCreated.PSIsContainer) {
+        if ($bsCreated.IsReparse -or $bsCreated.IsDirectory) {
             Record-Op "FAILED BACKUP_CREATE: $dest"
             throw "Unsafe staging backup object created at '$bakStagePath'. Aborting without modifying destination."
         }
@@ -551,7 +590,7 @@ try {
             Record-Op "FAILED BACKUP_HASH: $backupPath"
             throw "Backup hash verification failed for '$backupPath'. Aborting without modifying destination."
         }
-        if (Test-Path -LiteralPath $backupPath) {
+        if ((Get-PathObjectState -LiteralPath $backupPath).Exists) {
             Invoke-SafeStagingCleanup -StagingPath $bakStagePath -OwnedByRun $bakStageOwned
             Record-Op "FAILED BACKUP_COLLISION: $backupPath"
             throw "Backup destination appeared unexpectedly during staging: '$backupPath'."

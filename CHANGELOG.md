@@ -2,7 +2,23 @@
 
 All notable milestones for the public **Global Learning System** package are documented here.
 
-## [1.0.2] - 2026-11-27 (Post-Publication Remediation, Transaction Hardening & Final Release Gate)
+## [Unreleased — Post-v1.0.2 Hardening & Repo Hygiene] - 2026-11-28
+
+### Changed & Added (Phase 2 Pinning, CI Hardening, & Phase 3 Batch A Docs)
+- Pinned `actions/checkout` (`v4.4.0`, `11d5960a326750d5838078e36cf38b85af677262`) and `actions/setup-python` (`v5.6.0`, `a26af69be951a213d495a4c3e4e4022e16d87065`) in [.github/workflows/ci.yml](./.github/workflows/ci.yml) and enforced fail-closed Apple `/bin/bash` `3.2` verification (`PATH="/bin:/usr/bin:$PATH"` + `RUNNING_WITH` assertion in [scripts/test_installer.sh](./scripts/test_installer.sh)).
+- Added [docs/THREAT_MODEL.md](./docs/THREAT_MODEL.md), [SECURITY.md](./SECURITY.md) (GitHub Private Vulnerability Reporting scope), and [docs/RELEASE_PROCESS.md](./docs/RELEASE_PROCESS.md) (explicit release asset `SHA256SUMS.txt` integrity policy), updated cross-links and [MANIFEST.md](./MANIFEST.md) (`93` files), and pinned test results in [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md).
+
+### Changed & Cleaned (Phase 1 Repo Hygiene)
+- Archived `30` historical audit, readiness, security, and test reports into [docs/audit-history/](./docs/audit-history/README.md) with immutable snapshot banners and updated relative links, keeping only core user-facing docs and catalogs at repository root.
+- Consolidated duplicate limitations into [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md) and security posture into [docs/SECURITY_REVIEW.md](./docs/SECURITY_REVIEW.md), updated [experiments/reports/lifecycle-and-governance-overview.md](./experiments/reports/lifecycle-and-governance-overview.md) to reflect Linux runtime verification (`macOS` remains `UNTESTED`), pinned [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md) as single source of truth, replaced [README.md](./README.md) retrieval headline with a 5-column breakdown table, added `V-14` README/VALIDATION_SUMMARY drift check (`test_40` -> `40` validator unit tests), removed stale placeholder creation from `scripts/test_validate_package.py`, and updated [MANIFEST.md](./MANIFEST.md) (`90` files).
+
+### Added & Hardened (Pre-Phase-1 Baseline `729c56b`)
+- Verified commit `8078a5c` GitHub Actions execution (`linux-verify` & `windows-verify` succeeded in Run `45964701145`).
+- Closed Windows PS 5.1 dangling-symlink detection blind spots in `scripts/install.ps1` via `Get-PathObjectState` (`[System.IO.File]::GetAttributes` + `Get-Item -Force` + fail-closed error propagation) across ancestry, directory creation, staging, destination existence, promotion, backup collision, and cleanup (`39` Windows tests including `PS-DANGLING-DEST-SYMLINK`, `PS-DANGLING-ANCESTRY-LINK`, `PS-PARENT-JUNC`, `PS-REPARSE-SWAP-STAGING`, `PS-DEST-APPEARED-PROMOTE`).
+- Upgraded `scripts/install.sh` new-file and backup staging to exclusive `mktemp "${prefix}.tmp.$$.XXXXXX"` creation with `-f`/`! -L`/`! -s` validation (`SH-STAGING-FILE-COLLISION`, `SH-STAGING-SYMLINK-COLLISION`; `43` POSIX tests), added `"${BASH:-bash}"` & `mktemp`/`env` portability fixes in `scripts/test_installer.sh`, and added `macos-verify` to `.github/workflows/ci.yml` (`UNTESTED` on runner until pushed).
+- Strengthened `scripts/validate_package.py` (`V-12`) against trailing inline `#` comment bypasses (`test_38`–`test_39`; `39` validator tests), added `POST_V1_0_2_*` plus Phase 3.2 deliverables (`PHASE_3_2_SECURITY_CLOSURE_REPORT.md`, `UPDATED_FINAL_SECURITY_REVIEW.md`, `UPDATED_FINAL_ENGINEERING_AUDIT.md`), updated `MANIFEST.md` (`88` files), and reconciled historical/final reports cleanly.
+
+## [1.0.2] - 2026-11-27 (`8078a5c` — Post-Publication Remediation & Transaction Hardening)
 
 ### Changed & Fixed
 - Hardened `scripts/install.ps1` with staged new-file creation (`PS-PARTIAL-NEW`), pre-replacement verified backup registration (`PS-PARTIAL-REPLACE`), collision-safe backup staging and verified cleanup error reporting (`PS-PARTIAL-BACKUP`, `PS-BACKUP-HASH`, `PS-CLEANUP-FAIL`, `PS-BACKUP-PROMOTE-FAIL`, `PS-CLEANUP-SILENT-FAIL`, `PS-STAGING-COLLISION`, `PS-REPARSE-SWAP`, `PS-DUP-RECOVERY`), and strict `MANIFEST.md` source parity (`PS-SOURCE-PARITY`), expanding `scripts/test_installer.ps1` to `34` isolated Windows tests.

@@ -1,3 +1,5 @@
+> Historical snapshot at commit `pre-3b71a56 (v1.0.0 local build)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Phase 3 Implementation Report — Global Learning System
 
 - **Date:** 2026-11-26
@@ -8,7 +10,7 @@
 
 ## 1. Files and Directories Created (`IMPLEMENTED`)
 
-- **Total Packaged Files:** `56` files at Phase 3 assembly (`58` files after Phase 3.1 added `scripts/test_installer.ps1` and `PHASE_3_1_HARDENING_REPORT.md`) matching [MANIFEST.md](./MANIFEST.md) with zero unexpected files and zero empty directories:
+- **Total Packaged Files:** `56` files at Phase 3 assembly (`58` files after Phase 3.1 added `scripts/test_installer.ps1` and `PHASE_3_1_HARDENING_REPORT.md`) matching [MANIFEST.md](../../MANIFEST.md) with zero unexpected files and zero empty directories:
   - **Root docs & config (`12` at Phase 3; `13` after Phase 3.1):** `README.md`, `START_HERE.md`, `LICENSE` (MIT), `CONTRIBUTING.md`, `CHANGELOG.md`, `MANIFEST.md`, `KNOWN_LIMITATIONS.md`, `SKILLS_CATALOG.md`, `LEARNING_CATALOG.md`, `PROMPTS_CATALOG.md`, `.gitignore`, `PHASE_3_IMPLEMENTATION_REPORT.md` (+ `PHASE_3_1_HARDENING_REPORT.md`).
   - **Plugins (`2` plugins, `8` files):** `plugins/continuous-learning/` (`6` files) and `plugins/engineering-guardrails/` (`2` files).
   - **Standalone Skills (`4` skills, `4` files):** `skills/nlp-span-coreference-qa/SKILL.md`, `skills/windows-python-powershell-env/SKILL.md`, `skills/ml-nlp-eval-integrity/SKILL.md`, `skills/production-audit-and-security-boundaries/SKILL.md` (`5` packaged `SKILL.md` files total including `continuous-learning`).
@@ -34,7 +36,7 @@
 9–12. All `4` standalone `SKILL.md` files under `skills/` — verified clean of personal paths/repos/secrets and copied.
 
 ### Newly Authored Files (`44` at Phase 3 Assembly; `46` Total After Phase 3.1 — `IMPLEMENTED`)
-All root docs/catalogs (`12` -> `13`), `templates/` (`5`), `prompts/` (`11`), `experiments/` (`3`), `docs/` (`5`), `examples/` (`4`), and `scripts/` (`4` -> `5`) were newly authored and verified against [MANIFEST.md](./MANIFEST.md).
+All root docs/catalogs (`12` -> `13`), `templates/` (`5`), `prompts/` (`11`), `experiments/` (`3`), `docs/` (`5`), `examples/` (`4`), and `scripts/` (`4` -> `5`) were newly authored and verified against [MANIFEST.md](../../MANIFEST.md).
 
 ### Intentionally Excluded Assets (`VERIFIED`)
 - `8` timestamped `.bak.*` backup files.
@@ -69,5 +71,5 @@ All root docs/catalogs (`12` -> `13`), `templates/` (`5`), `prompts/` (`11`), `e
 ## 5. Remaining Warnings & Untested Boundaries
 
 1. **`scripts/install.sh` (`UNTESTED`):** Must be verified with `bash -n` and `--dry-run` on a real Linux or macOS environment before claiming POSIX runtime compatibility.
-2. **IDE Top-Level Chat & Multi-Workspace Switching (`UNTESTED`):** As documented in [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md) and [VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md), empirical retrieval benchmarks ran in subagent contexts rather than top-level IDE tabs or multi-window workspace switches.
+2. **IDE Top-Level Chat & Multi-Workspace Switching (`UNTESTED`):** As documented in [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md) and [VALIDATION_SUMMARY.md](../../docs/VALIDATION_SUMMARY.md), empirical retrieval benchmarks ran in subagent contexts rather than top-level IDE tabs or multi-window workspace switches.
 3. **Real User `<GEMINI_CONFIG>` Execution (`UNTESTED` by Design):** Per Phase 3 safety restrictions, installers were tested exclusively against isolated temporary directories and were not executed against the user's live configuration.

@@ -2,9 +2,10 @@
 .SYNOPSIS
     Isolated Windows PowerShell 5.1 test suite for scripts/install.ps1.
 .DESCRIPTION
-    Exercises all 8 path-hardening / junction / reparse-point scenarios and all
-    6 failure-injection & rollback scenarios inside isolated temporary directories.
-    Never modifies the real user customization directory.
+    Exercises 39 isolated Windows PowerShell 5.1 security, path-hardening,
+    dangling-link/junction, staging, manifest-parity, failure-injection, and
+    rollback scenarios inside isolated temporary directories. Never modifies
+    the real user configuration.
 #>
 [CmdletBinding()]
 param()
@@ -573,6 +574,113 @@ Write-Output ("COUNT=" + `$script:CreatedFiles.Count)
     $dupEnc = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($dupCmd))
     $dupOut = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand $dupEnc 2>&1) | Out-String
     Assert-True -Cond ($LASTEXITCODE -eq 0 -and ($dupOut -match "COUNT=1")) -Name "PS-DUP-RECOVERY: Add-TrackedCreatedFile prevents duplicate recovery entries" -Detail "exit=$LASTEXITCODE"
+
+    # --- PS-DANGLING-DEST-SYMLINK: Dangling file symlink / Test-Path=$false reparse object at dest rejected ---
+    $ddTarget = Join-Path $TmpRoot "ps_dangling_dest"
+    $ddParent = Join-Path $ddTarget "skills\windows-python-powershell-env"
+    New-Item -ItemType Directory -Path $ddParent -Force | Out-Null
+    $ddDest = Join-Path $ddParent "SKILL.md"
+    $ddMissing = Join-Path $TmpRoot "dd_nonexistent.md"
+    & cmd /c mklink "`"$ddDest`"" "`"$ddMissing`"" 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        $outDd = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Installer -Mode skills-only -TargetDir $ddTarget -Yes 2>&1) | Out-String
+        Assert-True -Cond ($LASTEXITCODE -ne 0 -and ($outDd -match "reparse point|symlink") -and -not (Test-Path -LiteralPath $ddMissing)) -Name "PS-DANGLING-DEST-SYMLINK: Dangling file symlink at destination rejected safely" -Detail "exit=$LASTEXITCODE"
+    } else {
+        # Unprivileged fallback: real dangling NTFS junction (real ReparsePoint on disk) + Test-Path=$false shadow reproducing PS 5.1 dangling-symlink bug
+        $ddGone = Join-Path $TmpRoot "dd_gone_dir"
+        New-Item -ItemType Directory -Path $ddGone -Force | Out-Null
+        $jOk = New-Junction -LinkPath $ddDest -TargetPath $ddGone
+        Remove-Item -LiteralPath $ddGone -Force
+        if ($jOk) {
+            $ddPrelude = @'
+function global:Test-Path {
+    param([Parameter(Position = 0)][string]$Path, [string]$LiteralPath, [string]$PathType, [switch]$IsValid)
+    if ($PSBoundParameters.ContainsKey('LiteralPath') -and $LiteralPath -like '*windows-python-powershell-env\SKILL.md') {
+        return $false
+    }
+    Microsoft.PowerShell.Management\Test-Path @PSBoundParameters
+}
+'@
+            $rDd = Invoke-ShadowedInstall -Prelude $ddPrelude -Target $ddTarget -UseYes
+            Assert-True -Cond ($rDd.Exit -ne 0 -and ($rDd.Output -match "reparse point") -and -not (Test-Path -LiteralPath $ddGone)) -Name "PS-DANGLING-DEST-SYMLINK: Reparse object detected via GetAttributes even when Test-Path returns false (unprivileged junction fallback)" -Detail "exit=$($rDd.Exit)"
+            cmd /c rmdir "`"$ddDest`"" 2>$null | Out-Null
+        } else {
+            $script:Skipped++; Write-Host "[SKIP] PS-DANGLING-DEST-SYMLINK: Neither file symlink nor junction available"
+        }
+    }
+
+    # --- PS-DANGLING-ANCESTRY-LINK: Dangling directory reparse point in target ancestry rejected ---
+    $daGone = Join-Path $TmpRoot "da_gone_target"
+    New-Item -ItemType Directory -Path $daGone -Force | Out-Null
+    $daJunc = Join-Path $TmpRoot "da_ancestry_dangling"
+    if (New-Junction -LinkPath $daJunc -TargetPath $daGone) {
+        Remove-Item -LiteralPath $daGone -Force
+        $daNested = Join-Path $daJunc "nested_config"
+        $outDa = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Installer -Mode skills-only -TargetDir $daNested 2>&1) | Out-String
+        Assert-True -Cond ($LASTEXITCODE -ne 0 -and ($outDa -match "reparse point|Unsafe") -and -not (Test-Path -LiteralPath $daGone)) -Name "PS-DANGLING-ANCESTRY-LINK: Dangling reparse point in target ancestry fails closed" -Detail "exit=$LASTEXITCODE"
+        cmd /c rmdir "`"$daJunc`"" 2>$null | Out-Null
+    } else {
+        $script:Skipped++; Write-Host "[SKIP] PS-DANGLING-ANCESTRY-LINK: Junction creation unavailable"
+    }
+
+    # --- PS-PARENT-JUNC: Junction at leaf destination parent directory rejected cleanly ---
+    $pjTarget = Join-Path $TmpRoot "ps_leaf_parent_junc"
+    $pjSkills = Join-Path $pjTarget "skills"
+    New-Item -ItemType Directory -Path $pjSkills -Force | Out-Null
+    $pjSink = Join-Path $TmpRoot "pj_real_sink"
+    New-Item -ItemType Directory -Path $pjSink -Force | Out-Null
+    $pjParent = Join-Path $pjSkills "windows-python-powershell-env"
+    if (New-Junction -LinkPath $pjParent -TargetPath $pjSink) {
+        $outPj = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Installer -Mode skills-only -TargetDir $pjTarget -Yes 2>&1) | Out-String
+        Assert-True -Cond ($LASTEXITCODE -ne 0 -and ($outPj -match "reparse point|Unsafe") -and ((Get-ChildItem -LiteralPath $pjSink | Measure-Object).Count -eq 0)) -Name "PS-PARENT-JUNC: Junction at destination parent directory rejected without writing into target" -Detail "exit=$LASTEXITCODE"
+        cmd /c rmdir "`"$pjParent`"" 2>$null | Out-Null
+    } else {
+        $script:Skipped++; Write-Host "[SKIP] PS-PARENT-JUNC: Junction creation unavailable"
+    }
+
+    # --- PS-REPARSE-SWAP-STAGING: Reparse point swapped at parent between inspection and promotion rejected ---
+    $rwTarget = Join-Path $TmpRoot "ps_reparse_swap_staging"
+    $rwSink = Join-Path $TmpRoot "rw_sink"
+    New-Item -ItemType Directory -Path $rwSink -Force | Out-Null
+    $rwParent = Join-Path $rwTarget "skills\windows-python-powershell-env"
+    $rwPrelude = @"
+Import-Module Microsoft.PowerShell.Utility
+`$global:RwSwapped = `$false
+function global:Get-FileHash {
+    param([string]`$LiteralPath, [string]`$Algorithm = 'SHA256')
+    `$resHash = Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath `$LiteralPath -Algorithm `$Algorithm
+    if (-not `$global:RwSwapped -and `$LiteralPath -like '*windows-python-powershell-env\SKILL.md.tmp.*') {
+        `$global:RwSwapped = `$true
+        `$parentDir = Split-Path -Path `$LiteralPath -Parent
+        Remove-Item -LiteralPath `$LiteralPath -Force
+        Remove-Item -LiteralPath `$parentDir -Force
+        & cmd /c mklink /J "`"`$parentDir`"" "`"$rwSink`"" | Out-Null
+    }
+    return `$resHash
+}
+"@
+    $rRw = Invoke-ShadowedInstall -Prelude $rwPrelude -Target $rwTarget
+    $rwHasPromotedFile = (Test-Path -LiteralPath (Join-Path $rwSink "SKILL.md"))
+    cmd /c rmdir "`"$rwParent`"" 2>$null | Out-Null
+    Assert-True -Cond ($rRw.Exit -ne 0 -and ($rRw.Output -match "Unsafe path component rejected") -and -not $rwHasPromotedFile) -Name "PS-REPARSE-SWAP-STAGING: Parent reparse swap before promotion fails closed without promoting" -Detail "exit=$($rRw.Exit) promoted=$rwHasPromotedFile"
+
+    # --- PS-DEST-APPEARED-PROMOTE: Destination appearing between inspection and promotion aborts safely ---
+    $dpTarget = Join-Path $TmpRoot "ps_dest_appeared_promote"
+    $dpDest = Join-Path $dpTarget "skills\windows-python-powershell-env\SKILL.md"
+    $dpPrelude = @'
+function global:Copy-Item {
+    param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    Microsoft.PowerShell.Management\Copy-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force
+    if ($Destination -like '*windows-python-powershell-env\SKILL.md.tmp.*') {
+        $realDest = $Destination -replace '\.tmp\.[0-9a-fA-F]+$', ''
+        [System.IO.File]::WriteAllText($realDest, "RACING_DEST_CONTENT")
+    }
+}
+'@
+    $rDp = Invoke-ShadowedInstall -Prelude $dpPrelude -Target $dpTarget
+    $dpRb = @($rDp.Output -split "`r?`n" | Where-Object { $_ -match '^Remove-Item -LiteralPath ' })
+    $dpDestOk = (Test-Path -LiteralPath $dpDest) -and ([System.IO.File]::ReadAllText($dpDest) -eq "RACING_DEST_CONTENT")
+    Assert-True -Cond ($rDp.Exit -ne 0 -and ($rDp.Output -match "FAILED STAGE_PROMOTE_COLLISION") -and $dpDestOk -and ($dpRb.Count -ge 1) -and -not ($dpRb -join "`n" -match "'$([regex]::Escape($dpDest))'")) -Name "PS-DEST-APPEARED-PROMOTE: Destination collision before promotion preserves racing dest and emits staging cleanup" -Detail "exit=$($rDp.Exit) rb=$($dpRb.Count)"
 
 } finally {
     Remove-Item -LiteralPath $TmpRoot -Recurse -Force -ErrorAction SilentlyContinue

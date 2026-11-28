@@ -48,8 +48,8 @@ python .\scripts\validate_package.py
 
 > **Platform Status (2026-11-27):**
 >
-> - **Linux (WSL2 Ubuntu `26.04.1 LTS`):** Runtime verified (`41 / 41` isolated tests in `scripts/test_installer.sh` passed).
-> - **macOS:** Runtime **`UNTESTED`** (no macOS host/VM available); **macOS Bash `3.2` compatibility rests on static review only** until independently runtime-tested. Inspect and test with `--dry-run` against an isolated directory first.
+> - **Linux (WSL2 Ubuntu `26.04.1 LTS` & GitHub Actions `ubuntu-latest` at `8078a5c`):** Runtime verified (`43 / 43` isolated local tests in `scripts/test_installer.sh`; `41 / 41` CI-verified on `8078a5c`).
+> - **macOS:** Runtime **`UNTESTED`** (`macos-verify` added to `.github/workflows/ci.yml` awaiting push); **macOS Bash `3.2` compatibility rests on static review only** until the runner completes. Inspect and test with `--dry-run` against an isolated directory first.
 
 - **Pure-POSIX Component Inspection:** Avoids GNU-only `realpath` / `readlink -f` flags; walks every component from `/` down to the destination rejecting symlinks and comparing physical `pwd -P` resolution.
 - **macOS `/tmp` Symlink Note:** On macOS, `/tmp` is a symlink to `/private/tmp`; `install.sh` fails closed on symlinked path components, so macOS temporary-directory tests should target `/private/tmp/...` or `$HOME/...`.

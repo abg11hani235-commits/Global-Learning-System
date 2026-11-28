@@ -1,3 +1,5 @@
+> Historical snapshot at commit `3b71a56 (v1.0.0 test log)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Phase 4.7 — Test Results & Evidence Log
 
 - **Date:** 2026-11-26

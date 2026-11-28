@@ -21,4 +21,4 @@ Updating `engineering-guardrails/rules/AGENTS.md` to **Policy D** (explicitly wa
 - **Simulated Cycle:** A simulated CSV UTF-8 BOM correction verified steps 1–6 (recognition, index check, proposal draft, STOP gate, zero writes) without modifying disk configs.
 
 ## 4. Untested Boundaries
-Top-level IDE user chat windows, live multi-workspace IDE `AGENTS.md` switching, full `12`-task live `self` re-testing post-`P-GOV-001`, and Linux/macOS runtime execution remain **`UNTESTED`**.
+Top-level IDE user chat windows, live multi-workspace IDE `AGENTS.md` switching, full `12`-task live `self` re-testing post-`P-GOV-001`, and **macOS** installer runtime execution (`install.sh` on Apple `/bin/bash` `3.2`) remain **`UNTESTED`** *(Linux installer runtime execution was subsequently verified on WSL2 Ubuntu and GitHub Actions `ubuntu-latest`; see [VALIDATION_SUMMARY.md](../../docs/VALIDATION_SUMMARY.md))*.

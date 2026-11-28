@@ -25,7 +25,7 @@ The **Global Learning System** solves this with a **3-Layer Progressive-Disclosu
   - [engineering-guardrails](./plugins/engineering-guardrails/plugin.json) — Windows/PowerShell 5.1, exit-code, fail-closed security, ML/RAG evaluation honesty, repo hygiene, and Policy D retrieval gate.
 - **5 Reusable Skills:** `continuous-learning`, `windows-python-powershell-env`, `ml-nlp-eval-integrity`, `production-audit-and-security-boundaries`, and `nlp-span-coreference-qa` (see [SKILLS_CATALOG.md](./SKILLS_CATALOG.md)).
 - **Templates, Prompt Library, & Worked Examples:** [templates/](./templates/learning_proposal.template.md), [prompts/](./PROMPTS_CATALOG.md), and [examples/](./examples/README.md).
-- **Read-Only Validator & Non-Destructive Installers:** [validate_package.py](./scripts/validate_package.py) (`37` unit tests in [test_validate_package.py](./scripts/test_validate_package.py)), [install.ps1](./scripts/install.ps1) (`34` isolated path/guard/staging/parity/rollback tests in [test_installer.ps1](./scripts/test_installer.ps1)), and [install.sh](./scripts/install.sh) (`41` isolated POSIX tests in [test_installer.sh](./scripts/test_installer.sh): **Linux WSL2 Ubuntu runtime verified**; **macOS runtime & Bash 3.2 `UNTESTED`**).
+- **Read-Only Validator & Non-Destructive Installers:** [validate_package.py](./scripts/validate_package.py) (`93` tracked files in [MANIFEST.md](./MANIFEST.md); `40` unit tests in [test_validate_package.py](./scripts/test_validate_package.py)), [install.ps1](./scripts/install.ps1) (`39` isolated tests in [test_installer.ps1](./scripts/test_installer.ps1) — verified on Windows `PS 5.1` at `74f0f27`, **not re-run at `HEAD`**), and [install.sh](./scripts/install.sh) (`43` isolated POSIX tests in [test_installer.sh](./scripts/test_installer.sh) — verified on WSL2 Ubuntu `Bash 5.3.9` at `2acf5d8`, **not re-run at `HEAD`**; **macOS Bash `3.2` runtime `UNTESTED`**; GitHub Actions `linux-verify`/`windows-verify` **verified at `8078a5c`, not re-run at `HEAD`**). See [VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md).
 
 ---
 
@@ -39,8 +39,14 @@ The **Global Learning System** solves this with a **3-Layer Progressive-Disclosu
 
 ## Empirical Validation Highlights (Honest Scope)
 
-- In controlled subagent testing, upgrading the selective-retrieval gate to **Policy D** raised skill retrieval on previously missed domain tasks (`T5`–`T7`) from `0 / 6` (`0%` pre-fix baseline in `self` subagents) to `3 / 3` in live `self` verification (with `0` irrelevant loads and `0` reads on pure-algorithm control `T9`), and `10 / 10` in-domain recall across `T1`–`T12` in a `define_subagent` proxy (`~21.8k–21.9k` tokens).
-- **Important Boundaries:** Live top-level IDE chat windows, live multi-workspace IDE switching, and **macOS runtime execution of `install.sh` (including Bash 3.2 compatibility)** remain **untested** in this environment (static review only for macOS; Windows and Linux WSL2 Ubuntu are runtime verified). See [VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+| Metric | Harness | Tasks | Denominator | Note |
+|---|---|---|---|---|
+| Baseline Policy A recall: **`5 / 8` (`62.5%`)** | Live `self` subagents (`~30.4k` tokens) | `T1`–`T8` | `8` in-domain tasks | Missed `T5` (`L-001` evicted), `T6`, `T7`; `0 / 10` irrelevant loads (`T1`–`T10`) |
+| Pre-fix failure reconstruction: **`0 / 6` (`0%`)** | Live `self` subagents (`~30.4k` tokens) | `T5`–`T7` (2 runs) | `6` runs (`3` initial + `3` retry) | Narrow subset of only the `3` failing Policy A tasks |
+| Policy D ablation recall: **`10 / 10`** | `define_subagent` proxy (`~21.8k–21.9k` tokens) | `T1`–`T8`, `T11`–`T12` | `10` in-domain tasks | Policy in `SystemPrompt` (`~8.5k` fewer tokens); `0` reads on controls `T9`–`T10` |
+| Persisted `P-GOV-001` recall: **`3 / 3`** | Live `self` subagents (`~30.3k` tokens) | `T5`–`T7` (+ `T9` control) | `3` targeted tasks (`4` total) | `T1`–`T4`, `T8`, `T10`–`T12` were not re-run in live `self` |
+
+- **Important Boundaries:** Live top-level IDE chat windows, live multi-workspace IDE switching, and **macOS runtime execution of `install.sh` (including Bash 3.2 compatibility)** remain **`UNTESTED`**. See [VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md), [SECURITY.md](./SECURITY.md), [THREAT_MODEL.md](./docs/THREAT_MODEL.md), [RELEASE_PROCESS.md](./docs/RELEASE_PROCESS.md), [SECURITY_REVIEW.md](./docs/SECURITY_REVIEW.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), and [docs/audit-history/README.md](./docs/audit-history/README.md).
 
 ---
 
