@@ -2,9 +2,13 @@
 
 All notable milestones for the public **Global Learning System** package are documented here.
 
-## [Unreleased — Post-v1.0.2 & Phase 3.2 Security Closure] - 2026-11-28
+## [Unreleased — Post-v1.0.2 Hardening & Repo Hygiene] - 2026-11-28
 
-### Added & Hardened
+### Changed & Cleaned (Phase 1 Repo Hygiene)
+- Archived `30` historical audit, readiness, security, and test reports into [docs/audit-history/](./docs/audit-history/README.md) with immutable snapshot banners and updated relative links, keeping only core user-facing docs and catalogs at repository root.
+- Consolidated duplicate limitations into [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md) and security posture into [docs/SECURITY_REVIEW.md](./docs/SECURITY_REVIEW.md), updated [experiments/reports/lifecycle-and-governance-overview.md](./experiments/reports/lifecycle-and-governance-overview.md) to reflect Linux runtime verification (`macOS` remains `UNTESTED`), pinned [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md) as single source of truth, replaced [README.md](./README.md) retrieval headline with a 5-column breakdown table, added `V-14` README/VALIDATION_SUMMARY drift check (`test_40` -> `40` validator unit tests), removed stale placeholder creation from `scripts/test_validate_package.py`, and updated [MANIFEST.md](./MANIFEST.md) (`90` files).
+
+### Added & Hardened (Pre-Phase-1 Baseline `729c56b`)
 - Verified commit `8078a5c` GitHub Actions execution (`linux-verify` & `windows-verify` succeeded in Run `45964701145`).
 - Closed Windows PS 5.1 dangling-symlink detection blind spots in `scripts/install.ps1` via `Get-PathObjectState` (`[System.IO.File]::GetAttributes` + `Get-Item -Force` + fail-closed error propagation) across ancestry, directory creation, staging, destination existence, promotion, backup collision, and cleanup (`39` Windows tests including `PS-DANGLING-DEST-SYMLINK`, `PS-DANGLING-ANCESTRY-LINK`, `PS-PARENT-JUNC`, `PS-REPARSE-SWAP-STAGING`, `PS-DEST-APPEARED-PROMOTE`).
 - Upgraded `scripts/install.sh` new-file and backup staging to exclusive `mktemp "${prefix}.tmp.$$.XXXXXX"` creation with `-f`/`! -L`/`! -s` validation (`SH-STAGING-FILE-COLLISION`, `SH-STAGING-SYMLINK-COLLISION`; `43` POSIX tests), added `"${BASH:-bash}"` & `mktemp`/`env` portability fixes in `scripts/test_installer.sh`, and added `macos-verify` to `.github/workflows/ci.yml` (`UNTESTED` on runner until pushed).
