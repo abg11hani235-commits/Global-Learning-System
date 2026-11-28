@@ -67,13 +67,25 @@ jobs:
           /bin/bash --version
           python3 --version
           which mktemp cp mv shasum find stat
+          BASH_MAJ_MIN="$(/bin/bash -c 'printf "%s" "${BASH_VERSION%%(*}"' | cut -d. -f1,2)"
+          if [ "$BASH_MAJ_MIN" != "3.2" ]; then
+            echo "ERROR: Expected Apple /bin/bash 3.2, got '$BASH_MAJ_MIN'" >&2
+            exit 1
+          fi
       - name: Package & manifest validation
         run: python -B scripts/validate_package.py --root .
       - name: Python validator unit tests
         run: python -B scripts/test_validate_package.py
       - name: Apple default /bin/bash syntax check
         run: |
+          export PATH="/bin:/usr/bin:$PATH"
           /bin/bash -n scripts/install.sh
           /bin/bash -n scripts/test_installer.sh
       - name: POSIX installer security & rollback tests under /bin/bash (macOS)
-        run: /bin/bash scripts/test_installer.sh
+        run: |
+          set -o pipefail
+          export PATH="/bin:/usr/bin:$PATH"
+          TMP_LOG="$(mktemp)"
+          trap 'rm -f "$TMP_LOG"' EXIT
+          /bin/bash scripts/test_installer.sh 2>&1 | tee "$TMP_LOG"
+          grep -qE '^RUNNING_WITH=/bin/bash 3\.2\.' "$TMP_LOG"

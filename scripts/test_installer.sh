@@ -4,6 +4,7 @@
 # path hardening, symlink rejection, protected/unknown files, and regressions.
 # Never modifies the real user configuration directory.
 set -uo pipefail
+echo "RUNNING_WITH=${BASH:-bash} ${BASH_VERSION:-unknown}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_SRC="$(cd "$SCRIPT_DIR/.." && pwd -P)"
