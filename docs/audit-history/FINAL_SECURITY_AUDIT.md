@@ -1,4 +1,4 @@
-> Historical snapshot at commit `0a18e49 (v1.0.1)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+> Historical snapshot at commit `0a18e49 (v1.0.1)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md). Canonical security summary: [docs/SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
 
 # Final Security Audit — Global Learning System
 

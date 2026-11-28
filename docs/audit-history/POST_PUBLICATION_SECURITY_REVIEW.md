@@ -1,4 +1,4 @@
-> Historical snapshot at commit `0a18e49 / 8078a5c (post-v1.0.1 / v1.0.2)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+> Historical snapshot at commit `0a18e49 / 8078a5c (post-v1.0.1 / v1.0.2)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md). Canonical security summary: [docs/SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
 
 # Post-Publication Security Review (`GLS-POST-RELEASE-AUDIT-001` & `GLS-FINAL-DEFECT-CLOSURE-003`)
 

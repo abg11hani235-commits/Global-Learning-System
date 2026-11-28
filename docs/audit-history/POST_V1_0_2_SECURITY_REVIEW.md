@@ -1,4 +1,4 @@
-> Historical snapshot at commit `8078a5c / 729c56b (v1.0.2 + baseline)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+> Historical snapshot at commit `8078a5c / 729c56b (v1.0.2 + baseline)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md). Canonical security summary: [docs/SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
 
 # Post-v1.0.2 Security Review (`GLS-POST-V1.0.2-INDEPENDENT-VERIFICATION-AND-CLOSURE-006`)
 

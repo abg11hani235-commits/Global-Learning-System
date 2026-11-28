@@ -1,4 +1,4 @@
-> Historical snapshot at commit `0a18e49 / 8078a5c (v1.0.1–v1.0.2)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+> Historical snapshot at commit `0a18e49 / 8078a5c (v1.0.1–v1.0.2)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md). Canonical limitations file: [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
 
 # Final Known Limitations — Global Learning System
 

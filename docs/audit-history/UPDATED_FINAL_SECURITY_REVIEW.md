@@ -1,4 +1,4 @@
-> Historical snapshot at commit `729c56b (pre-phase-1 baseline on 8078a5c)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+> Historical snapshot at commit `729c56b (pre-phase-1 baseline on 8078a5c)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md). Canonical security summary: [docs/SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
 
 # Updated Final Security Review — Global Learning System (`v1.0.2` + Phase 3.2)
 

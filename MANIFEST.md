@@ -57,11 +57,12 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `experiments/benchmarks/policy-d-ablation-metrics.md`
 - `experiments/test-scenarios/sanitized-eval-prompts.md`
 
-## Documentation (`5`)
+## Documentation (`6`)
 - `docs/ARCHITECTURE.md`
 - `docs/HOW_IT_WORKS.md`
 - `docs/INSTALLATION.md`
 - `docs/CUSTOMIZATION.md`
+- `docs/SECURITY_REVIEW.md`
 - `docs/VALIDATION_SUMMARY.md`
 
 ## Audit History Archive (`31`)
