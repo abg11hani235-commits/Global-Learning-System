@@ -1,3 +1,5 @@
+> Historical snapshot at commit `8078a5c / 729c56b (v1.0.2 + baseline)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Post-v1.0.2 CI Verification (`GLS-POST-V1.0.2-INDEPENDENT-VERIFICATION-AND-CLOSURE-006`)
 
 - **Date:** 2026-11-27
@@ -29,5 +31,5 @@ Direct inspection of GitHub Actions REST endpoints (`/actions/runs?head_sha=8078
 
 ## 2. Post-`8078a5c` Workflow Enhancement (`macos-verify`)
 
-- [.github/workflows/ci.yml](./.github/workflows/ci.yml) now adds a `macos-verify` job (`runs-on: macos-latest`, `timeout-minutes: 15`, `permissions: contents: read`, Python `3.12`) configured to log `sw_vers`, `/bin/bash --version`, Python `3.12`, and BSD utilities (`mktemp`, `cp`, `mv`, `shasum`, `find`, `stat`), then execute `/bin/bash -n` and `/bin/bash scripts/test_installer.sh` cleanly against isolated temp directories.
+- [.github/workflows/ci.yml](../../.github/workflows/ci.yml) now adds a `macos-verify` job (`runs-on: macos-latest`, `timeout-minutes: 15`, `permissions: contents: read`, Python `3.12`) configured to log `sw_vers`, `/bin/bash --version`, Python `3.12`, and BSD utilities (`mktemp`, `cp`, `mv`, `shasum`, `find`, `stat`), then execute `/bin/bash -n` and `/bin/bash scripts/test_installer.sh` cleanly against isolated temp directories.
 - **Status of New `macos-verify` Job:** `IMPLEMENTED`, `STATICALLY-REVIEWED`, **`NOT-TESTED`** on GitHub Actions until the maintainer authorizes committing and pushing local changes beyond `8078a5c`.

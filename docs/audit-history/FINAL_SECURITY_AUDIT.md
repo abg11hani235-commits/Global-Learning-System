@@ -1,7 +1,9 @@
+> Historical snapshot at commit `0a18e49 (v1.0.1)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Final Security Audit — Global Learning System
 
 - **Date:** 2026-11-27
-- **Scope:** Full-package security review across [scripts/install.ps1](./scripts/install.ps1), [scripts/install.sh](./scripts/install.sh), [scripts/validate_package.py](./scripts/validate_package.py), [MANIFEST.md](./MANIFEST.md), plugins, skills, and documentation.
+- **Scope:** Full-package security review across [scripts/install.ps1](../../scripts/install.ps1), [scripts/install.sh](../../scripts/install.sh), [scripts/validate_package.py](../../scripts/validate_package.py), [MANIFEST.md](../../MANIFEST.md), plugins, skills, and documentation.
 - **Classification Note:** Automated/manual security verification and negative/adversarial testing in isolated disposable directories only; **not** an external penetration test.
 
 ---

@@ -1,7 +1,9 @@
+> Historical snapshot at commit `3b71a56 (v1.0.0 adversarial audit)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Phase 4.7.1 — Final Adversarial Release Audit
 
 - **Date:** 2026-11-27
-- **Scope:** Independent adversarial review of Phase 4.7 implementation ([scripts/install.sh](./scripts/install.sh), [scripts/test_installer.sh](./scripts/test_installer.sh), [MANIFEST.md](./MANIFEST.md), and Phase 4.7 deliverables) without modifying `<GEMINI_CONFIG>`, the sibling folder, or Git history/remotes.
+- **Scope:** Independent adversarial review of Phase 4.7 implementation ([scripts/install.sh](../../scripts/install.sh), [scripts/test_installer.sh](../../scripts/test_installer.sh), [MANIFEST.md](../../MANIFEST.md), and Phase 4.7 deliverables) without modifying `<GEMINI_CONFIG>`, the sibling folder, or Git history/remotes.
 - **Overall Verdict:** **`PASS`** (after minimal scoped remediation of `P461-02` and adversarial test tightening; **Windows `PASS`**, **Linux WSL2 Ubuntu `PASS` (`30 / 30`)**, **macOS runtime `UNTESTED`**, Phase 5 **NOT** authorized).
 
 ---
@@ -20,7 +22,7 @@ Adversarial testing of `map_tree` in Phase 4.7's `scripts/install.sh` (`3< <(pyt
 | **E. Malformed no-NUL producer output** | `RC=0`, `files_created=0` (`read -r -d ''` silently dropped unterminated record) | **FAIL CLOSED VIOLATED** |
 
 ### 1.2 Minimal Scoped Remediation (`P461-02` -> **FIXED**)
-Preserved the Bash 3.2-compatible `3< <(...)` stream architecture without introducing temp files or Bash 4+ `wait $!`, and added a fail-closed sentinel + manifest-parity check in `map_tree` ([scripts/install.sh](./scripts/install.sh#L464-L546)):
+Preserved the Bash 3.2-compatible `3< <(...)` stream architecture without introducing temp files or Bash 4+ `wait $!`, and added a fail-closed sentinel + manifest-parity check in `map_tree` ([scripts/install.sh](../../scripts/install.sh#L464-L546)):
 1. **Producer checks (`Python`):**
    - Verifies `os.path.isdir(base)` exists.
    - Attaches `onerror=_on_walk_error` to `os.walk(base, followlinks=False, ...)` so any `PermissionError`/`OSError` raises immediately.
@@ -30,7 +32,7 @@ Preserved the Bash 3.2-compatible `3< <(...)` stream architecture without introd
 2. **Consumer checks (`Bash`):**
    - Rejects any `ERR:*`, malformed record, or path outside `"$src_base/"*`.
    - Requires `done_seen=1` after the `while` loop; any producer crash, truncation, or missing `DONE` sentinel exits `1` and triggers `FAILURE RECOVERY REPORT` + rollback for any files already created in that run.
-3. **Regression Coverage (`T28`, `T29`, `T30`):** Added to [scripts/test_installer.sh](./scripts/test_installer.sh) — covering producer crash (`T28A`), malformed no-NUL output (`T28B`), partial stream `P:` truncation + `rm -f` rollback preserving pre-existing files (`T28C`), TOCTOU source file removal (`T29`), and `chmod 000` unreadable source subdirectory (`T30`).
+3. **Regression Coverage (`T28`, `T29`, `T30`):** Added to [scripts/test_installer.sh](../../scripts/test_installer.sh) — covering producer crash (`T28A`), malformed no-NUL output (`T28B`), partial stream `P:` truncation + `rm -f` rollback preserving pre-existing files (`T28C`), TOCTOU source file removal (`T29`), and `chmod 000` unreadable source subdirectory (`T30`).
 
 ---
 
@@ -68,5 +70,5 @@ Preserved the Bash 3.2-compatible `3< <(...)` stream architecture without introd
 - **macOS Status:** Explicitly **`UNTESTED`** at runtime (static Bash `3.2` review only; no macOS environment available).
 - **Remaining Risks:**
   1. Actual macOS runtime execution (Bash `3.2.57`, BSD `cp`/`shasum`, `/private/tmp`) remains unexecuted until run on macOS.
-  2. Live IDE top-level chat and multi-workspace switching remain **`UNTESTED`** per [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+  2. Live IDE top-level chat and multi-workspace switching remain **`UNTESTED`** per [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
   3. Phase 5 authorization remains **WITHHELD**.

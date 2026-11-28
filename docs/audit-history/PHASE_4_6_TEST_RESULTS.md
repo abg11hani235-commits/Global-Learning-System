@@ -1,3 +1,5 @@
+> Historical snapshot at commit `pre-3b71a56 (v1.0.0 POSIX tests)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Phase 4.6 — POSIX & Cross-Platform Test Results
 
 - **Date:** 2026-11-26
@@ -31,7 +33,7 @@ Executed unmodified `scripts/install.sh` inside WSL2 Ubuntu `26.04.1 LTS` (`GNU 
   - `T08` (`rc=1`): Paths containing spaces failed (`mkdir: No such file or directory` in `mkdir_safe` when target parents did not exist -> `POSIX-01`)
   - `T09` (`rc=1`): Paths containing single quotes failed (`mkdir: No such file or directory` in `mkdir_safe` -> `POSIX-01`)
   - `T13` (`rc=1`): Replacement copy failure left `CORRUPTED_PARTIAL` with empty rollback output (`rb13=""` -> `POSIX-04`)
-  - `T14` (`rc=1`): Test shim intercepted backup hash too broadly, exercising backup verification failure (`FAILED BACKUP_VERIFY`); fixed in [scripts/test_installer.sh](./scripts/test_installer.sh) (`T14` post-copy mismatch vs `T15` backup hash mismatch)
+  - `T14` (`rc=1`): Test shim intercepted backup hash too broadly, exercising backup verification failure (`FAILED BACKUP_VERIFY`); fixed in [scripts/test_installer.sh](../../scripts/test_installer.sh) (`T14` post-copy mismatch vs `T15` backup hash mismatch)
   - `T15` (`rc=1`): Interactive `y\ny\n` prompt failed because `map_tree` bound FD `0` to `find` (`POSIX-02`)
 
 ---
@@ -69,7 +71,7 @@ Executed in WSL2 `Ubuntu 26.04.1 LTS` (`Linux 6.18.58.1-microsoft-standard-WSL2 
 
 Executed on Windows 11 Pro (`Python 3.12` + `powershell.exe` 5.1):
 
-- [scripts/validate_package.py](./scripts/validate_package.py) (`--root .`): **PASS** — `Scanned 61 files (2 plugins, 5 skills); errors=0, warnings=0, info=1` (`exit=0`)
-- [scripts/test_validate_package.py](./scripts/test_validate_package.py): **PASS** — `Ran 31 tests in 6.885s` -> `OK` (`exit=0`)
-- [scripts/test_installer.ps1](./scripts/test_installer.ps1): **PASS** — `passed=16 failed=0 skipped=0` (`exit=0`)
+- [scripts/validate_package.py](../../scripts/validate_package.py) (`--root .`): **PASS** — `Scanned 61 files (2 plugins, 5 skills); errors=0, warnings=0, info=1` (`exit=0`)
+- [scripts/test_validate_package.py](../../scripts/test_validate_package.py): **PASS** — `Ran 31 tests in 6.885s` -> `OK` (`exit=0`)
+- [scripts/test_installer.ps1](../../scripts/test_installer.ps1): **PASS** — `passed=16 failed=0 skipped=0` (`exit=0`)
 - `bash -n scripts/install.sh` & `bash -n scripts/test_installer.sh`: **PASS** (`exit=0` on both)

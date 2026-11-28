@@ -1,3 +1,5 @@
+> Historical snapshot at commit `8078a5c / 729c56b (v1.0.2 + baseline)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Post-v1.0.2 Test Results (`GLS-POST-V1.0.2-INDEPENDENT-VERIFICATION-AND-CLOSURE-006`)
 
 - **Date:** 2026-11-27
@@ -27,5 +29,5 @@
 ## 2. Remote CI & Untested Environment Status
 
 - **Published Commit `8078a5c` CI (`Run 45964701145`):** `linux-verify` (`140390493146`, `ubuntu-latest`) and `windows-verify` (`140390492851`, `windows-latest`) completed with `conclusion=success` (`CI-VERIFIED`). See [POST_V1_0_2_CI_VERIFICATION.md](./POST_V1_0_2_CI_VERIFICATION.md).
-- **Updated Workflow + `macos-verify` (`local uncommitted`):** [.github/workflows/ci.yml](./.github/workflows/ci.yml) is `IMPLEMENTED` / `STATICALLY-REVIEWED`, `NOT-TESTED` on live GitHub runners until committed and pushed.
+- **Updated Workflow + `macos-verify` (`local uncommitted`):** [.github/workflows/ci.yml](../../.github/workflows/ci.yml) is `IMPLEMENTED` / `STATICALLY-REVIEWED`, `NOT-TESTED` on live GitHub runners until committed and pushed.
 - **macOS (`Bash 3.2` / BSD userland):** `NOT-TESTED` at runtime (`0` runs available locally; compatibility assessed as `STATICALLY-REVIEWED`).

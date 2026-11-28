@@ -1,3 +1,5 @@
+> Historical snapshot at commit `0a18e49 / 8078a5c (v1.0.1–v1.0.2)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Final Test Results — Global Learning System
 
 - **Date:** 2026-11-27
@@ -32,9 +34,9 @@
 
 ## 3. Suite Coverage Inventory
 
-- **Windows Installer Suite ([scripts/test_installer.ps1](./scripts/test_installer.ps1), `23` tests):** `Path-01`–`Path-11` (junctions/reparse points, spaces, missing parents, traversal/root, apostrophe rollback, forward-slash UNC `//`, dest directory), `Guard-01`–`Guard-04` (dry-run, protected files with `-Yes`, repeated skip & unknown files, empty `USERPROFILE`), `Fail-01`–`Fail-08` (backup create/hash failures, copy throw, post-copy hash mismatch, multi-copy partial rollback, Ctrl+C `finally`, new-file hash failure, backup collision/junction).
-- **POSIX Installer Suite ([scripts/test_installer.sh](./scripts/test_installer.sh), `30` tests):** `T01`–`T30` covering plugin/skills-only installs, dry-run, backups, SHA-256 (`sha256sum`, `shasum`, `python3`), idempotent skip, protected/unknown files, spaces/single-quote escaping, `5` symlink vectors, traversal/root/newline, partial create/replace copy failures, backup & post-copy checksum mismatches, backup symlink collision, interactive `y`/`y` & EOF `[y/N]`, FIFO & `-d` rejection, `SIGTERM`/`SIGINT` traps, `HOME=""`, malformed digest/cmd fail, and `map_tree` producer crash/TOCTOU/`chmod 000` (`T28`–`T30`).
-- **Validator Unit Suite ([scripts/test_validate_package.py](./scripts/test_validate_package.py), `32` tests):** `test_01`–`test_32` covering read-only tree parity, manifest completeness/duplicates/malformed entries (`test_32`), plugin JSON, `5` `SKILL.md`s, `AGENTS.md` byte caps, Markdown links/anchors/escapes/fences/HTML warnings, `learning_index.md`, 8-col `learning_history.md`, privacy/secret/local-drive scans, symlink/junction checks, `V-12` installer checks, and exit code `2`.
+- **Windows Installer Suite ([scripts/test_installer.ps1](../../scripts/test_installer.ps1), `23` tests):** `Path-01`–`Path-11` (junctions/reparse points, spaces, missing parents, traversal/root, apostrophe rollback, forward-slash UNC `//`, dest directory), `Guard-01`–`Guard-04` (dry-run, protected files with `-Yes`, repeated skip & unknown files, empty `USERPROFILE`), `Fail-01`–`Fail-08` (backup create/hash failures, copy throw, post-copy hash mismatch, multi-copy partial rollback, Ctrl+C `finally`, new-file hash failure, backup collision/junction).
+- **POSIX Installer Suite ([scripts/test_installer.sh](../../scripts/test_installer.sh), `30` tests):** `T01`–`T30` covering plugin/skills-only installs, dry-run, backups, SHA-256 (`sha256sum`, `shasum`, `python3`), idempotent skip, protected/unknown files, spaces/single-quote escaping, `5` symlink vectors, traversal/root/newline, partial create/replace copy failures, backup & post-copy checksum mismatches, backup symlink collision, interactive `y`/`y` & EOF `[y/N]`, FIFO & `-d` rejection, `SIGTERM`/`SIGINT` traps, `HOME=""`, malformed digest/cmd fail, and `map_tree` producer crash/TOCTOU/`chmod 000` (`T28`–`T30`).
+- **Validator Unit Suite ([scripts/test_validate_package.py](../../scripts/test_validate_package.py), `32` tests):** `test_01`–`test_32` covering read-only tree parity, manifest completeness/duplicates/malformed entries (`test_32`), plugin JSON, `5` `SKILL.md`s, `AGENTS.md` byte caps, Markdown links/anchors/escapes/fences/HTML warnings, `learning_index.md`, 8-col `learning_history.md`, privacy/secret/local-drive scans, symlink/junction checks, `V-12` installer checks, and exit code `2`.
 
 ---
 
@@ -53,15 +55,15 @@
 | Suite / Check | Environment | Result & Exact Output Summary | Exit Code | Evidence Label |
 |---|---|---|---:|---|
 | **Windows PS 5.1 AST** | Windows 11 Pro (`PS 5.1`) | `AST_ERRORS_INSTALL=0 AST_ERRORS_TEST=0` | `0` | `RUNTIME-TESTED` |
-| **Windows Installer Suite** | Windows 11 Pro (`PS 5.1`) | `INSTALLER_TEST_SUMMARY: passed=34 failed=0 skipped=0` ([scripts/test_installer.ps1](./scripts/test_installer.ps1)) | `0` | `RUNTIME-TESTED` |
+| **Windows Installer Suite** | Windows 11 Pro (`PS 5.1`) | `INSTALLER_TEST_SUMMARY: passed=34 failed=0 skipped=0` ([scripts/test_installer.ps1](../../scripts/test_installer.ps1)) | `0` | `RUNTIME-TESTED` |
 | **POSIX Syntax & LF Check** | WSL2 Ubuntu (`Bash 5.3.9`) | `bash -n` on `install.sh` & `test_installer.sh` (`0` errors, `0` CRLF bytes) | `0` | `RUNTIME-TESTED` |
-| **POSIX Installer Suite** | WSL2 Ubuntu (`Bash 5.3.9`) | `POSIX_INSTALLER_TEST_SUMMARY: passed=41 failed=0` ([scripts/test_installer.sh](./scripts/test_installer.sh)) | `0` | `RUNTIME-TESTED` |
-| **Validator Unit Suite (Win)** | Windows 11 Pro (`Python 3.12`) | `Ran 37 tests in 14.585s -> OK` ([scripts/test_validate_package.py](./scripts/test_validate_package.py)) | `0` | `RUNTIME-TESTED` |
-| **Validator Unit Suite (WSL2)** | WSL2 Ubuntu (`Python 3.14.4`) | `Ran 37 tests in 21.056s -> OK` ([scripts/test_validate_package.py](./scripts/test_validate_package.py)) | `0` | `RUNTIME-TESTED` |
+| **POSIX Installer Suite** | WSL2 Ubuntu (`Bash 5.3.9`) | `POSIX_INSTALLER_TEST_SUMMARY: passed=41 failed=0` ([scripts/test_installer.sh](../../scripts/test_installer.sh)) | `0` | `RUNTIME-TESTED` |
+| **Validator Unit Suite (Win)** | Windows 11 Pro (`Python 3.12`) | `Ran 37 tests in 14.585s -> OK` ([scripts/test_validate_package.py](../../scripts/test_validate_package.py)) | `0` | `RUNTIME-TESTED` |
+| **Validator Unit Suite (WSL2)** | WSL2 Ubuntu (`Python 3.14.4`) | `Ran 37 tests in 21.056s -> OK` ([scripts/test_validate_package.py](../../scripts/test_validate_package.py)) | `0` | `RUNTIME-TESTED` |
 | **Package & Manifest Check** | Windows & WSL2 Python | `Scanned 80 files (2 plugins, 5 skills); errors=0, warnings=0` | `0` | `RUNTIME-TESTED` |
 | **Integrity, Privacy & Git** | Windows + Git | `80/80` manifest parity, `11/11` `<GEMINI_CONFIG>` hashes intact, sibling untouched, `git diff --check` & empty-tree whitespace check exit `0` | `0` | `RUNTIME-TESTED` |
 | **macOS Bash 3.2** | Unavailable | `0` runtime runs | `N/A` | `NOT-TESTED` *(runtime)* / `STATICALLY-REVIEWED` |
-| **GitHub Actions CI** | [.github/workflows/ci.yml](./.github/workflows/ci.yml) | Local config validated only (unpushed) | `N/A` | `NOT-TESTED` |
+| **GitHub Actions CI** | [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | Local config validated only (unpushed) | `N/A` | `NOT-TESTED` |
 
 ---
 

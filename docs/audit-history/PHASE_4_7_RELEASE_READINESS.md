@@ -1,3 +1,5 @@
+> Historical snapshot at commit `3b71a56 (v1.0.0 readiness)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Phase 4.7 — Release Readiness & macOS Verification Plan
 
 - **Date:** 2026-11-26
@@ -10,8 +12,8 @@
 
 | Platform / Target | Classification | Evidence |
 |---|---|---|
-| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`)** | `16 / 16` isolated tests in [scripts/test_installer.ps1](./scripts/test_installer.ps1) + `31 / 31` validator unit tests |
-| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`)** | `27 / 27` isolated tests in [scripts/test_installer.sh](./scripts/test_installer.sh) on `Ubuntu 26.04.1 LTS` (`GNU bash 5.3.9`) + `bash -n` |
+| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`)** | `16 / 16` isolated tests in [scripts/test_installer.ps1](../../scripts/test_installer.ps1) + `31 / 31` validator unit tests |
+| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`)** | `27 / 27` isolated tests in [scripts/test_installer.sh](../../scripts/test_installer.sh) on `Ubuntu 26.04.1 LTS` (`GNU bash 5.3.9`) + `bash -n` |
 | **macOS (`scripts/install.sh`)** | **Runtime `UNTESTED`** | Zero macOS host/VM/runner available; BSD `cp`/`mkdir`/`stat`/`shasum` and `/private/tmp` physical paths unverified at runtime |
 | **macOS Bash 3.2 Compatibility** | **Static Review Only (`UNTESTED` at runtime)** | Static audit verified zero GNU `sort -z`/`realpath` dependencies, guarded empty arrays under `set -u`, and portable `shasum`/`python3` SHA-256 paths |
 
@@ -20,7 +22,7 @@
 ## 2. Package Integrity, Manifest, Privacy & Security Status
 
 ### 2.1 Manifest File Classification (`66` Registered Entries)
-Every file in the working tree is registered exactly once in [MANIFEST.md](./MANIFEST.md) (`0` duplicates, `0` missing, `0` unexpected) per project convention:
+Every file in the working tree is registered exactly once in [MANIFEST.md](../../MANIFEST.md) (`0` duplicates, `0` missing, `0` unexpected) per project convention:
 - **Distributable Runtime Payload (`15` files):** `plugins/` (`8` files), `skills/` (`4` standalone `SKILL.md` files), `scripts/install.ps1`, `scripts/install.sh`, `scripts/validate_package.py`.
 - **Documentation, Templates, Prompts, Examples & Experiments (`39` files):** Core guides (`11`: `README.md`, `START_HERE.md`, `LICENSE`, `CONTRIBUTING.md`, `CHANGELOG.md`, `MANIFEST.md`, `KNOWN_LIMITATIONS.md`, `*_CATALOG.md`, `.gitignore`), `docs/` (`5`), `templates/` (`5`), `prompts/` (`11`), `examples/` (`4`), `experiments/` (`3`).
 - **Audit Reports & Test Suites (`12` files):** `PHASE_3_IMPLEMENTATION_REPORT.md`, `PHASE_3_1_HARDENING_REPORT.md`, `PHASE_4_6_*` (`2`), `PHASE_4_6_1_*` (`2`), `PHASE_4_7_*` (`3`), `scripts/test_validate_package.py`, `scripts/test_installer.ps1`, `scripts/test_installer.sh`. (`15 + 39 + 12 = 66` total.)
@@ -35,7 +37,7 @@ Every file in the working tree is registered exactly once in [MANIFEST.md](./MAN
 ## 3. Known Limitations & Remaining Blockers
 
 1. **macOS Runtime Execution (`UNTESTED`):** Must be executed on an actual macOS machine (covering Apple `/bin/bash` `3.2.57` and BSD utilities) before claiming macOS runtime support.
-2. **IDE Top-Level Chat & Multi-Workspace Switching (`UNTESTED`):** As documented in [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), live IDE chat tabs and automatic multi-window workspace switching were not programmatically tested.
+2. **IDE Top-Level Chat & Multi-Workspace Switching (`UNTESTED`):** As documented in [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md), live IDE chat tabs and automatic multi-window workspace switching were not programmatically tested.
 3. **Pre-Flight Bash 3.2 Process-Substitution Tradeoff (`P461-02`, Accepted):** `map_tree` relies on `3< <(...)` (mitigated by pre-flight `validate_package.py`).
 4. **Release Authorization Withheld:** Working tree holds local Phase 3.1–4.7 changes ready for human review before any Phase 5 commit/push/tag.
 

@@ -1,3 +1,5 @@
+> Historical snapshot at commit `pre-3b71a56 (v1.0.0 local hardening)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Phase 3.1 Security Hardening & Verification Report
 
 - **Date:** 2026-11-26
@@ -50,4 +52,4 @@
 
 1. **POSIX Runtime Execution (`scripts/install.sh`):** Authored and statically audited (`V-12`) on Windows; runtime execution and signal traps (`INT`/`TERM`) on Linux and macOS are **`UNTESTED`**.
 2. **Windows File Symlink Privilege:** On unprivileged Windows accounts without Developer Mode, `mklink` file symbolic links require elevation; `Path-05` verified destination reparse rejection via junction fallback while `install.ps1` checks `ReparsePoint` identically on both files and directories.
-3. **IDE Top-Level Chat & Multi-Workspace Switching:** Remains **`UNTESTED`** as documented in [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+3. **IDE Top-Level Chat & Multi-Workspace Switching:** Remains **`UNTESTED`** as documented in [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).

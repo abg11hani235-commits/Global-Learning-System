@@ -40,10 +40,6 @@ class ValidatorTestSuite(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         dest = Path(tmp.name) / "pkg"
         shutil.copytree(REPO_ROOT, dest, symlinks=False, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-        for rname in ("PHASE_3_IMPLEMENTATION_REPORT.md", "PHASE_3_1_HARDENING_REPORT.md"):
-            rpath = dest / rname
-            if not rpath.exists():
-                rpath.write_text(f"# Placeholder {rname}\n", encoding="utf-8")
         return tmp, dest
 
     def append_doc(self, pkg: Path, rel_path: str, extra: str) -> None:

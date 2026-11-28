@@ -14,36 +14,6 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `LEARNING_CATALOG.md`
 - `PROMPTS_CATALOG.md`
 - `.gitignore`
-- `PHASE_3_IMPLEMENTATION_REPORT.md`
-- `PHASE_3_1_HARDENING_REPORT.md`
-- `PHASE_4_6_POSIX_VERIFICATION_REPORT.md`
-- `PHASE_4_6_TEST_RESULTS.md`
-- `PHASE_4_6_1_CLOSEOUT_REPORT.md`
-- `PHASE_4_6_1_TEST_RESULTS.md`
-- `PHASE_4_7_REMEDIATION_REPORT.md`
-- `PHASE_4_7_TEST_RESULTS.md`
-- `PHASE_4_7_RELEASE_READINESS.md`
-- `PHASE_4_7_1_ADVERSARIAL_AUDIT.md`
-- `PHASE_4_7_1_TEST_RESULTS.md`
-- `FINAL_COMPLETION_REPORT.md`
-- `FINAL_ENGINEERING_AUDIT.md`
-- `FINAL_SECURITY_AUDIT.md`
-- `FINAL_SECURITY_REVIEW.md`
-- `FINAL_TEST_RESULTS.md`
-- `FINAL_RELEASE_READINESS.md`
-- `FINAL_PACKAGE_INVENTORY.md`
-- `FINAL_KNOWN_LIMITATIONS.md`
-- `POST_PUBLICATION_REMEDIATION_REPORT.md`
-- `POST_PUBLICATION_TEST_RESULTS.md`
-- `POST_PUBLICATION_SECURITY_REVIEW.md`
-- `POST_V1_0_2_ENGINEERING_AUDIT.md`
-- `POST_V1_0_2_SECURITY_REVIEW.md`
-- `POST_V1_0_2_TEST_RESULTS.md`
-- `POST_V1_0_2_CI_VERIFICATION.md`
-- `POST_V1_0_2_RELEASE_READINESS.md`
-- `PHASE_3_2_SECURITY_CLOSURE_REPORT.md`
-- `UPDATED_FINAL_SECURITY_REVIEW.md`
-- `UPDATED_FINAL_ENGINEERING_AUDIT.md`
 - `.github/workflows/ci.yml`
 
 ## Plugins (`2`)
@@ -93,6 +63,39 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `docs/INSTALLATION.md`
 - `docs/CUSTOMIZATION.md`
 - `docs/VALIDATION_SUMMARY.md`
+
+## Audit History Archive (`31`)
+- `docs/audit-history/README.md`
+- `docs/audit-history/FINAL_COMPLETION_REPORT.md`
+- `docs/audit-history/FINAL_ENGINEERING_AUDIT.md`
+- `docs/audit-history/FINAL_KNOWN_LIMITATIONS.md`
+- `docs/audit-history/FINAL_PACKAGE_INVENTORY.md`
+- `docs/audit-history/FINAL_RELEASE_READINESS.md`
+- `docs/audit-history/FINAL_SECURITY_AUDIT.md`
+- `docs/audit-history/FINAL_SECURITY_REVIEW.md`
+- `docs/audit-history/FINAL_TEST_RESULTS.md`
+- `docs/audit-history/PHASE_3_1_HARDENING_REPORT.md`
+- `docs/audit-history/PHASE_3_2_SECURITY_CLOSURE_REPORT.md`
+- `docs/audit-history/PHASE_3_IMPLEMENTATION_REPORT.md`
+- `docs/audit-history/PHASE_4_6_1_CLOSEOUT_REPORT.md`
+- `docs/audit-history/PHASE_4_6_1_TEST_RESULTS.md`
+- `docs/audit-history/PHASE_4_6_POSIX_VERIFICATION_REPORT.md`
+- `docs/audit-history/PHASE_4_6_TEST_RESULTS.md`
+- `docs/audit-history/PHASE_4_7_1_ADVERSARIAL_AUDIT.md`
+- `docs/audit-history/PHASE_4_7_1_TEST_RESULTS.md`
+- `docs/audit-history/PHASE_4_7_RELEASE_READINESS.md`
+- `docs/audit-history/PHASE_4_7_REMEDIATION_REPORT.md`
+- `docs/audit-history/PHASE_4_7_TEST_RESULTS.md`
+- `docs/audit-history/POST_PUBLICATION_REMEDIATION_REPORT.md`
+- `docs/audit-history/POST_PUBLICATION_SECURITY_REVIEW.md`
+- `docs/audit-history/POST_PUBLICATION_TEST_RESULTS.md`
+- `docs/audit-history/POST_V1_0_2_CI_VERIFICATION.md`
+- `docs/audit-history/POST_V1_0_2_ENGINEERING_AUDIT.md`
+- `docs/audit-history/POST_V1_0_2_RELEASE_READINESS.md`
+- `docs/audit-history/POST_V1_0_2_SECURITY_REVIEW.md`
+- `docs/audit-history/POST_V1_0_2_TEST_RESULTS.md`
+- `docs/audit-history/UPDATED_FINAL_ENGINEERING_AUDIT.md`
+- `docs/audit-history/UPDATED_FINAL_SECURITY_REVIEW.md`
 
 ## Examples (`4`)
 - `examples/README.md`

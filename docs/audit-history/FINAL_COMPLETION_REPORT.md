@@ -1,3 +1,5 @@
+> Historical snapshot at commit `3b71a56 / 0a18e49 (v1.0.0–v1.0.1)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Final Completion Report — Global Learning System (`GLS-FINAL-COMPLETION-001`)
 
 - **Date:** 2026-11-27
@@ -11,7 +13,7 @@
 
 All source code, security controls, installers, validator logic, test suites, documentation, and manifest inventory were independently audited and verified after Phase 4.7.1:
 - **Zero unresolved `CRITICAL` or `HIGH` defects** remain.
-- Resolved **2 additional hardening gaps** (`FIN-01` canonical manifest entry enforcement in [scripts/validate_package.py](./scripts/validate_package.py); `FIN-02` forward-slash UNC rejection, intermediate non-dir rejection, Python `>= 3.8` check, and backup-collision/junction guard in [scripts/install.ps1](./scripts/install.ps1)), plus `with open(...)` cleanup in [scripts/install.sh](./scripts/install.sh).
+- Resolved **2 additional hardening gaps** (`FIN-01` canonical manifest entry enforcement in [scripts/validate_package.py](../../scripts/validate_package.py); `FIN-02` forward-slash UNC rejection, intermediate non-dir rejection, Python `>= 3.8` check, and backup-collision/junction guard in [scripts/install.ps1](../../scripts/install.ps1)), plus `with open(...)` cleanup in [scripts/install.sh](../../scripts/install.sh).
 - Expanded automated test coverage to **`85` isolated tests** across Windows and Linux WSL2 (`23` in `test_installer.ps1`, `32` in `test_validate_package.py`, `30` in `test_installer.sh`), alongside `74`-file package validation (`errors=0, warnings=0`).
 
 ---
@@ -22,7 +24,7 @@ All source code, security controls, installers, validator logic, test suites, do
 - **Work Completed in Mission `GLS-FINAL-COMPLETION-001`:**
   1. Audited all distributable plugins, skills, docs, validator, and installers ([FINAL_SECURITY_AUDIT.md](./FINAL_SECURITY_AUDIT.md)).
   2. Implemented `FIN-01` & `FIN-02` fixes and added `test_32` (`test_validate_package.py`) plus `7` Windows tests (`Path-10`, `Path-11`, `Guard-01`–`Guard-04`, `Fail-08` in `test_installer.ps1`).
-  3. Synchronized [README.md](./README.md), [CHANGELOG.md](./CHANGELOG.md), [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md), [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), and [MANIFEST.md](./MANIFEST.md) (`74` files) while preserving all historical phase reports verbatim.
+  3. Synchronized [README.md](../../README.md), [CHANGELOG.md](../../CHANGELOG.md), [docs/VALIDATION_SUMMARY.md](../../docs/VALIDATION_SUMMARY.md), [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md), and [MANIFEST.md](../../MANIFEST.md) (`74` files) while preserving all historical phase reports verbatim.
   4. Verified clean runtime-payload export structure and recorded exact test/hash evidence ([FINAL_PACKAGE_INVENTORY.md](./FINAL_PACKAGE_INVENTORY.md), [FINAL_TEST_RESULTS.md](./FINAL_TEST_RESULTS.md), [FINAL_RELEASE_READINESS.md](./FINAL_RELEASE_READINESS.md), [FINAL_KNOWN_LIMITATIONS.md](./FINAL_KNOWN_LIMITATIONS.md)).
 
 ---
@@ -31,10 +33,10 @@ All source code, security controls, installers, validator logic, test suites, do
 
 | ID | Severity | Status | Component | Summary |
 |---|---|---|---|---|
-| `FIN-01` | `LOW` | **FIXED** | [scripts/validate_package.py](./scripts/validate_package.py) | Reject non-canonical/traversal/absolute/backslash paths in `MANIFEST.md` (`V-01`) + `test_32`. |
-| `FIN-02` | `MEDIUM` | **FIXED** | [scripts/install.ps1](./scripts/install.ps1) | Reject `//server/share` forward-slash UNC paths, intermediate non-dirs, Python `< 3.8`, and pre-existing/junction backup collisions + `7` new tests in [scripts/test_installer.ps1](./scripts/test_installer.ps1). |
-| `P461-02` | `HIGH` *(reclassified)* | **FIXED** *(Phase 4.7.1)* | [scripts/install.sh](./scripts/install.sh) | Fail-closed `P:`/`ERR:`/`DONE` framing, `os.walk` `onerror`, symlink & `MANIFEST.md` parity (`T28`–`T30`). |
-| `P461-03` | `INFO` | **ACCEPTED** | [scripts/install.sh](./scripts/install.sh) | Backup `cp` without `-p` avoids cross-mount ACL/xattr errors; SHA-256 guarantees byte restoration. |
+| `FIN-01` | `LOW` | **FIXED** | [scripts/validate_package.py](../../scripts/validate_package.py) | Reject non-canonical/traversal/absolute/backslash paths in `MANIFEST.md` (`V-01`) + `test_32`. |
+| `FIN-02` | `MEDIUM` | **FIXED** | [scripts/install.ps1](../../scripts/install.ps1) | Reject `//server/share` forward-slash UNC paths, intermediate non-dirs, Python `< 3.8`, and pre-existing/junction backup collisions + `7` new tests in [scripts/test_installer.ps1](../../scripts/test_installer.ps1). |
+| `P461-02` | `HIGH` *(reclassified)* | **FIXED** *(Phase 4.7.1)* | [scripts/install.sh](../../scripts/install.sh) | Fail-closed `P:`/`ERR:`/`DONE` framing, `os.walk` `onerror`, symlink & `MANIFEST.md` parity (`T28`–`T30`). |
+| `P461-03` | `INFO` | **ACCEPTED** | [scripts/install.sh](../../scripts/install.sh) | Backup `cp` without `-p` avoids cross-mount ACL/xattr errors; SHA-256 guarantees byte restoration. |
 | `TOCTOU-01` | `LOW` | **DOCUMENTED** | Both installers | Residual microsecond shell TOCTOU window documented honestly ([FINAL_KNOWN_LIMITATIONS.md](./FINAL_KNOWN_LIMITATIONS.md)). |
 
 ---

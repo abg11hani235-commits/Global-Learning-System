@@ -1,3 +1,5 @@
+> Historical snapshot at commit `0a18e49 / 8078a5c (v1.0.1–v1.0.2)`. Superseded by [docs/VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md) and [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md).
+
 # Final Security Review — Global Learning System (`GLS-FINAL-ENGINEERING-COMPLETION-005`)
 
 - **Date:** 2026-11-27
@@ -17,8 +19,8 @@
 | **Staging Backup Isolation & Promotion** | Unique `.bak.<ts>.tmp.<id>` staging, collision abort, pre-promotion SHA-256 verification, promoted backup hash verification | `IMPLEMENTED`, `SOURCE-VERIFIED`, `RUNTIME-TESTED` | `PS-PARTIAL-BACKUP`, `PS-BACKUP-HASH`, `PS-BACKUP-PROMOTE-FAIL`, `PS-STAGING-COLLISION`, `SH-PARTIAL-BACKUP`, `SH-BACKUP-HASH`, `SH-BACKUP-PROMOTE-FAIL`, `SH-MID-BACKUP-COLLISION` |
 | **Ownership-Gated Cleanup & Failure Reporting** | Cleans only run-owned non-reparse/non-symlink staging files; detects throw and silent non-deletion; preserves unsafe objects; logs `CLEANED_STAGING_BACKUP` only on confirmed absence | `IMPLEMENTED`, `SOURCE-VERIFIED`, `RUNTIME-TESTED` | `PS-CLEANUP-FAIL`, `PS-CLEANUP-SILENT-FAIL`, `PS-REPARSE-SWAP`, `SH-CLEANUP-FAIL`, `SH-CLEANUP-SILENT-FAIL`, `SH-SYMLINK-SWAP` |
 | **Transaction Rollback & Protected Files** | `finally`/`trap` recovery output, deduplicated `CREATED_FILES`, verified backup pairs before `REPLACEMENT_STARTED`, byte-for-byte protection of `learning_index.md`, `learning_history.md`, `project_profiles.md` | `IMPLEMENTED`, `SOURCE-VERIFIED`, `RUNTIME-TESTED` | `PS-PARTIAL-REPLACE`, `PS-DUP-RECOVERY`, `SH-PARTIAL-REPLACE`, `SH-DUP-RECOVERY`, `Guard-02`, `T06`, `T13`, `T19`, `T20` |
-| **Static Validator Contract (`V-12`)** | Comment-stripped structural & token enforcement + dangerous-pattern blocking in [scripts/validate_package.py](./scripts/validate_package.py); complements (does not replace) runtime tests | `IMPLEMENTED`, `SOURCE-VERIFIED`, `RUNTIME-TESTED` | `test_29`, `test_33`–`test_36` |
-| **CI Least Privilege & Hygiene** | Top-level `permissions: contents: read`, `timeout-minutes: 15`, `git diff --check 4b825dc... HEAD`, PS 5.1 AST check in [.github/workflows/ci.yml](./.github/workflows/ci.yml) | `IMPLEMENTED`, `STATICALLY-REVIEWED`, `NOT-TESTED` *(on GitHub)* | Local git checks passed (`exit=0`); live runner `NOT-TESTED` |
+| **Static Validator Contract (`V-12`)** | Comment-stripped structural & token enforcement + dangerous-pattern blocking in [scripts/validate_package.py](../../scripts/validate_package.py); complements (does not replace) runtime tests | `IMPLEMENTED`, `SOURCE-VERIFIED`, `RUNTIME-TESTED` | `test_29`, `test_33`–`test_36` |
+| **CI Least Privilege & Hygiene** | Top-level `permissions: contents: read`, `timeout-minutes: 15`, `git diff --check 4b825dc... HEAD`, PS 5.1 AST check in [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | `IMPLEMENTED`, `STATICALLY-REVIEWED`, `NOT-TESTED` *(on GitHub)* | Local git checks passed (`exit=0`); live runner `NOT-TESTED` |
 
 ---
 
