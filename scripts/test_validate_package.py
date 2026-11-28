@@ -502,6 +502,21 @@ class ValidatorTestSuite(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_40_readme_validation_summary_drift_rejected(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            readme = pkg / "README.md"
+            orig = readme.read_text(encoding="utf-8")
+            drifted = orig.replace("`40` unit tests in [test_validate_package.py]", "`99` unit tests in [test_validate_package.py]")
+            self.assertNotEqual(orig, drifted, "README.md must contain canonical validator unit test count")
+            readme.write_text(drifted, encoding="utf-8")
+            rep = vp.validate_package(pkg)
+            self.assertTrue(
+                any(f.check == "V-14" and f.level == "ERROR" and "drift" in f.message for f in rep.findings)
+            )
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

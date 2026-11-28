@@ -1,8 +1,18 @@
 # Validation Summary
 
-This summary consolidates empirical findings from sanitized evaluation logs without combining separate test populations into a single blended metric or disclosing private repository details.
+This summary is the single source of truth for current package test counts, manifest scope, and commit-pinned execution status, alongside sanitized empirical retrieval benchmarks. Separate test populations are never blended into one headline metric.
 
-## Per-Phase Evaluation Matrix
+## Canonical Verification Counts (Pinned Status)
+
+| Component / Suite | Count | Verified At Commit | Status at Phase 1 Hygiene Tree |
+|---|---|---|---|
+| **Manifest Tracked Files** ([MANIFEST.md](../MANIFEST.md)) | **`90`** | Phase 1 hygiene commit | Updated alongside `docs/audit-history/` archive |
+| **Validator Unit Suite** ([test_validate_package.py](../scripts/test_validate_package.py)) | **`40`** | Phase 1 hygiene commit | Executed after each Phase 1 commit (`0` skipped) |
+| **Windows Installer Suite** ([test_installer.ps1](../scripts/test_installer.ps1)) | **`39`** | `729c56b` *(pre-Phase-1 baseline)* | **not re-run at HEAD** (last passed `39 / 39` at pre-Phase-1 baseline; scheduled for Phase 2) |
+| **POSIX Installer Suite (WSL2 Ubuntu)** ([test_installer.sh](../scripts/test_installer.sh)) | **`43`** | `729c56b` *(pre-Phase-1 baseline)* | **not re-run at HEAD** (last passed `43 / 43` on WSL2 Ubuntu; macOS runtime **`UNTESTED`**) |
+| **GitHub Actions CI (`linux-verify`, `windows-verify`)** ([ci.yml](../.github/workflows/ci.yml)) | — | `8078a5c` *(Run `45964701145`)* | **verified at `8078a5c`, not re-run at HEAD** (`macos-verify` added locally, **`UNTESTED`**) |
+
+## Per-Phase Empirical Retrieval & Lifecycle Matrix
 
 | Phase / Experiment | Context & Token Baseline | Sample / Denominator | Observed Outcome | Classification & Caveats |
 |---|---|---|---|---|
@@ -13,22 +23,4 @@ This summary consolidates empirical findings from sanitized evaluation logs with
 | **5. Persistent Learning Lifecycle** | Live `self` subagents | `1` real-mistake full cycle + `1` simulated CSV BOM cycle | Real cycle: **`1 / 1`** full proposal -> STOP gate -> `.bak` -> disk read-back -> fresh-context retrieval. CSV BOM: **`PARTIAL`** (steps 1–6 verified; simulated premise; zero writes) | Multi-cycle autonomous learning not stress-tested |
 | **6. Top-Level IDE Chat & Multi-Workspace Switching** | IDE UI / Multiple Open Workspaces | `0` runs | **`UNTESTED`** | Cannot be claimed from subagent runs |
 
-See [policy-d-ablation-metrics.md](../experiments/benchmarks/policy-d-ablation-metrics.md) and [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) for detailed breakdowns.
-
-## Phase 3.1 Tooling & Security Verification
-
-| Suite / Check | Classification | Coverage & Result | Honest Scope Notes |
-|---|---|---|---|
-| **Package Validator (`scripts/validate_package.py`)** | **`TESTED`** | `V-01`–`V-13` read-only checks on `58` manifest files | Rejects symlinks/junctions/reparse points, `file://`, root escapes, personal paths, backups, credentials |
-| **Validator Unit Suite (`scripts/test_validate_package.py`)** | **`TESTED`** | `31` focused unit tests (`exit=0`) | Covers inline/image/reference links, URL-encoded/spaced paths, nested parens, escapes, tilde fences, duplicate anchors, HTML warnings, local-drive leak check, read-only parity |
-| **Windows Installer Security Suite (`scripts/test_installer.ps1`)** | **`TESTED`** | `16` isolated temp tests (`9` path/reparse/quote + `7` failure-injection/rollback) | All executed inside `$env:TEMP`; never touches live `<GEMINI_CONFIG>` |
-| **POSIX Installer (`scripts/install.sh`, Phase 3.1 Baseline)** | **`UNTESTED`** *(Static `V-12` only at Phase 3.1)* | Passed static safety checks (`V-12`) | Historical Phase 3.1 state; superseded for Linux by Phases 4.6–4.7 below |
-
-## Phase 4.6–4.7, `v1.0.2` (`8078a5c`) & Post-v1.0.2 Installer Verification (2026-11-27)
-
-| Platform / Component | Classification | Coverage & Result | Honest Scope Notes |
-|---|---|---|---|
-| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`) & `CI-VERIFIED` (`8078a5c`)** | `39 / 39` local in `scripts/test_installer.ps1` (`exit=0`) + `39 / 39` validator unit tests (`8078a5c` `windows-verify` Run `45964701145` passed prior to Phase 3.2 diff) | Executed on Windows 11 Pro (`PS 5.1`, `$env:TEMP`) and GitHub `windows-latest` (`8078a5c`); never touches `<GEMINI_CONFIG>` |
-| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`) & `CI-VERIFIED` (`8078a5c`)** | `43 / 43` local in `scripts/test_installer.sh` (`exit=0`) + `bash -n` (`exit=0`; `8078a5c` `linux-verify` Run `45964701145` passed) | Executed in WSL2 `Ubuntu 26.04.1 LTS` (`/tmp` disposable dirs) and GitHub `ubuntu-latest` (`8078a5c`) |
-| **macOS (`scripts/install.sh`)** | **Runtime `UNTESTED`** | `0` runtime runs (`UNTESTED`; `macos-verify` added locally to `.github/workflows/ci.yml` awaiting push) | No macOS host/VM available locally; BSD utilities unverified at runtime |
-| **macOS Bash 3.2 Compatibility** | **Static Review Only (`UNTESTED` at runtime)** | Static audit (`POSIX-03`, `POSIX-05`, `P461-02`) | Requires real macOS Bash `3.2.57` execution before claiming runtime support |
+See [policy-d-ablation-metrics.md](../experiments/benchmarks/policy-d-ablation-metrics.md), [SECURITY_REVIEW.md](./SECURITY_REVIEW.md), [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md), and [audit-history/README.md](./audit-history/README.md) for historical snapshots (`pre-3b71a56` through `729c56b`).

@@ -914,6 +914,49 @@ def validate_package(root: Path) -> ValidationReport:
         if irel == "scripts/install.ps1" and re.search(r"\b(?:Invoke-Expression|iex)\b", icode, re.IGNORECASE):
             report.add("ERROR", "V-12", irel, "Unsafe dynamic code evaluation detected in PowerShell installer")
 
+    # V-14: Enforce parity between README.md and docs/VALIDATION_SUMMARY.md test/manifest counts
+    val_summary_rel = "docs/VALIDATION_SUMMARY.md"
+    readme_rel = "README.md"
+    if val_summary_rel in file_rels and readme_rel in file_rels:
+        vs_txt = file_rels[val_summary_rel].read_text(encoding="utf-8")
+        rm_txt = file_rels[readme_rel].read_text(encoding="utf-8")
+        drift_specs = (
+            (
+                "Manifest file count",
+                r"\|\s*\*\*Manifest Tracked Files\*\*[^|]*\|\s*\*\*`(\d+)`\*\*",
+                r"`(\d+)` tracked files in \[MANIFEST\.md\]",
+            ),
+            (
+                "Validator unit test count",
+                r"\|\s*\*\*Validator Unit Suite\*\*[^|]*\|\s*\*\*`(\d+)`\*\*",
+                r"`(\d+)` unit tests in \[test_validate_package\.py\]",
+            ),
+            (
+                "Windows installer test count",
+                r"\|\s*\*\*Windows Installer Suite\*\*[^|]*\|\s*\*\*`(\d+)`\*\*",
+                r"`(\d+)` isolated tests in \[test_installer\.ps1\]",
+            ),
+            (
+                "POSIX installer test count",
+                r"\|\s*\*\*POSIX Installer Suite[^|]*\|\s*\*\*`(\d+)`\*\*",
+                r"`(\d+)` isolated POSIX tests in \[test_installer\.sh\]",
+            ),
+        )
+        for label, vs_pat, rm_pat in drift_specs:
+            m_vs = re.search(vs_pat, vs_txt)
+            m_rm = re.search(rm_pat, rm_txt)
+            if not m_vs:
+                report.add("ERROR", "V-14", val_summary_rel, f"Missing canonical '{label}' count in {val_summary_rel}")
+            elif not m_rm:
+                report.add("ERROR", "V-14", readme_rel, f"Missing '{label}' count reference in {readme_rel}")
+            elif m_vs.group(1) != m_rm.group(1):
+                report.add(
+                    "ERROR",
+                    "V-14",
+                    readme_rel,
+                    f"{label} drift: README.md states {m_rm.group(1)}, {val_summary_rel} states {m_vs.group(1)}",
+                )
+
     report.add(
         "INFO",
         "V-13",
