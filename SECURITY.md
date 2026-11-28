@@ -27,4 +27,4 @@ When submitting a report, please include:
 - **Static Package Validator Bypasses:** Evasion of manifest parity, symlink checks, link/escape checks, comment stripping, privacy/secret scans, or `V-14` drift checks in [scripts/validate_package.py](./scripts/validate_package.py).
 - **Prompt-Injection & Memory-Poisoning Provenance Bypasses:** Paths that coerce an agent into promoting untrusted repo/web/tool/skill content into `<GEMINI_CONFIG>` or Layer 1 rules without explicit tagging and user approval (see [docs/THREAT_MODEL.md](./docs/THREAT_MODEL.md)).
 
-For consolidated current controls and accepted boundaries (such as shell user-space TOCTOU limits), see [docs/SECURITY_REVIEW.md](./docs/SECURITY_REVIEW.md) and [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+For consolidated current controls and accepted boundaries (such as shell user-space TOCTOU limits), see [docs/SECURITY_REVIEW.md](./docs/SECURITY_REVIEW.md) and [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md). For release checksum verification rules, see [docs/RELEASE_PROCESS.md](./docs/RELEASE_PROCESS.md).

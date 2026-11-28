@@ -1,6 +1,6 @@
 # Security Review (Canonical Consolidated Summary)
 
-This document consolidates the security posture previously spread across multiple historical review files (archived under [audit-history/README.md](./audit-history/README.md)). Current test counts, manifest parity, and commit-pinned execution status live in [VALIDATION_SUMMARY.md](./VALIDATION_SUMMARY.md), and architectural caveats live in [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md).
+This document consolidates the security posture previously spread across multiple historical review files (archived under [audit-history/README.md](./audit-history/README.md)). See [THREAT_MODEL.md](./THREAT_MODEL.md) for memory-poisoning vectors, [SECURITY.md](../SECURITY.md) for supported versions and vulnerability reporting, [RELEASE_PROCESS.md](./RELEASE_PROCESS.md) for release asset checksums, [VALIDATION_SUMMARY.md](./VALIDATION_SUMMARY.md) for commit-pinned test counts, and [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md) for architectural caveats.
 
 ## 1. Security Control Posture
 

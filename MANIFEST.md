@@ -10,6 +10,7 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `CHANGELOG.md`
 - `MANIFEST.md`
 - `KNOWN_LIMITATIONS.md`
+- `SECURITY.md`
 - `SKILLS_CATALOG.md`
 - `LEARNING_CATALOG.md`
 - `PROMPTS_CATALOG.md`
@@ -57,12 +58,14 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `experiments/benchmarks/policy-d-ablation-metrics.md`
 - `experiments/test-scenarios/sanitized-eval-prompts.md`
 
-## Documentation (`6`)
+## Documentation (`8`)
 - `docs/ARCHITECTURE.md`
 - `docs/HOW_IT_WORKS.md`
 - `docs/INSTALLATION.md`
 - `docs/CUSTOMIZATION.md`
+- `docs/RELEASE_PROCESS.md`
 - `docs/SECURITY_REVIEW.md`
+- `docs/THREAT_MODEL.md`
 - `docs/VALIDATION_SUMMARY.md`
 
 ## Audit History Archive (`31`)

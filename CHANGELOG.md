@@ -4,6 +4,10 @@ All notable milestones for the public **Global Learning System** package are doc
 
 ## [Unreleased — Post-v1.0.2 Hardening & Repo Hygiene] - 2026-11-28
 
+### Changed & Added (Phase 2 Pinning, CI Hardening, & Phase 3 Batch A Docs)
+- Pinned `actions/checkout` (`v4.4.0`, `11d5960a326750d5838078e36cf38b85af677262`) and `actions/setup-python` (`v5.6.0`, `a26af69be951a213d495a4c3e4e4022e16d87065`) in [.github/workflows/ci.yml](./.github/workflows/ci.yml) and enforced fail-closed Apple `/bin/bash` `3.2` verification (`PATH="/bin:/usr/bin:$PATH"` + `RUNNING_WITH` assertion in [scripts/test_installer.sh](./scripts/test_installer.sh)).
+- Added [docs/THREAT_MODEL.md](./docs/THREAT_MODEL.md), [SECURITY.md](./SECURITY.md) (GitHub Private Vulnerability Reporting scope), and [docs/RELEASE_PROCESS.md](./docs/RELEASE_PROCESS.md) (explicit release asset `SHA256SUMS.txt` integrity policy), updated cross-links and [MANIFEST.md](./MANIFEST.md) (`93` files), and pinned test results in [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md).
+
 ### Changed & Cleaned (Phase 1 Repo Hygiene)
 - Archived `30` historical audit, readiness, security, and test reports into [docs/audit-history/](./docs/audit-history/README.md) with immutable snapshot banners and updated relative links, keeping only core user-facing docs and catalogs at repository root.
 - Consolidated duplicate limitations into [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md) and security posture into [docs/SECURITY_REVIEW.md](./docs/SECURITY_REVIEW.md), updated [experiments/reports/lifecycle-and-governance-overview.md](./experiments/reports/lifecycle-and-governance-overview.md) to reflect Linux runtime verification (`macOS` remains `UNTESTED`), pinned [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md) as single source of truth, replaced [README.md](./README.md) retrieval headline with a 5-column breakdown table, added `V-14` README/VALIDATION_SUMMARY drift check (`test_40` -> `40` validator unit tests), removed stale placeholder creation from `scripts/test_validate_package.py`, and updated [MANIFEST.md](./MANIFEST.md) (`90` files).
