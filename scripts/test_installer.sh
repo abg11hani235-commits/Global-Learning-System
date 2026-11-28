@@ -54,7 +54,7 @@ REAL_CP="$(command -v cp)"
 run_install() {
   local out rc
   set +e
-  out="$("$INSTALLER" "$@" 2>&1)"
+  out="$("${BASH:-bash}" "$INSTALLER" "$@" 2>&1)"
   rc=$?
   set -e
   RUN_RC=$rc
@@ -381,14 +381,14 @@ SK17B="$T17/skills/windows-python-powershell-env/SKILL.md"
 printf 'MOD_17A\n' > "$SK17A"
 printf 'MOD_17B\n' > "$SK17B"
 set +e
-OUT17="$(printf 'y\ny\n' | "$INSTALLER" --mode skills-only --target-dir "$T17" 2>&1)"
+OUT17="$(printf 'y\ny\n' | "${BASH:-bash}" "$INSTALLER" --mode skills-only --target-dir "$T17" 2>&1)"
 RC17=$?
 set -e
 REPLACED_17A="$(cat "$SK17A")"
 REPLACED_17B="$(cat "$SK17B")"
 printf 'MOD_17A_KEEP\n' > "$SK17A"
 set +e
-OUT17_EOF="$("$INSTALLER" --mode skills-only --target-dir "$T17" </dev/null 2>&1)"
+OUT17_EOF="$("${BASH:-bash}" "$INSTALLER" --mode skills-only --target-dir "$T17" </dev/null 2>&1)"
 RC17_EOF=$?
 set -e
 if [[ $RC17 -eq 0 && "$REPLACED_17A" != "MOD_17A" && "$REPLACED_17B" != "MOD_17B" && "$(cat "$SK17A")" == "MOD_17A_KEEP" && $RC17_EOF -eq 0 && "$OUT17_EOF" == *"[SKIPPED]"* ]]; then
@@ -429,7 +429,7 @@ chmod +x "$SHIM19/cp"
 T19="$TMP_ROOT/t19_signal"
 export SHIM19_COUNT="$TMP_ROOT/shim19_count"
 set +e
-OUT19="$(PATH="$SHIM19:$PATH" "$INSTALLER" --mode skills-only --target-dir "$T19" 2>&1)"
+OUT19="$(PATH="$SHIM19:$PATH" "${BASH:-bash}" "$INSTALLER" --mode skills-only --target-dir "$T19" 2>&1)"
 RC19=$?
 set -e
 if [[ $RC19 -eq 143 && "$OUT19" == *"FAILURE RECOVERY REPORT"* && "$OUT19" == *"Interrupted by signal TERM"* && "$OUT19" == *"rm -f "* ]]; then
@@ -441,7 +441,7 @@ fi
 # T20: shasum / Python hashlib fallback (when sha256sum unavailable) + SIGINT trap (exit=130)
 SHIM20="$TMP_ROOT/shim20"
 mkdir -p "$SHIM20"
-for bin_dir_cmd in bash python3 cp mv mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed; do
+for bin_dir_cmd in bash python3 cp mv mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed mktemp env; do
   p="$(command -v "$bin_dir_cmd" || true)"
   [[ -n "$p" ]] && ln -s "$p" "$SHIM20/$bin_dir_cmd"
 done
@@ -451,7 +451,7 @@ RC20A=0
 if [[ -n "$REAL_SHASUM" ]]; then
   ln -s "$REAL_SHASUM" "$SHIM20/shasum"
   set +e
-  OUT20A="$(PATH="$SHIM20" "$INSTALLER" --mode skills-only --target-dir "$T20A" 2>&1)"
+  OUT20A="$(PATH="$SHIM20" "${BASH:-bash}" "$INSTALLER" --mode skills-only --target-dir "$T20A" 2>&1)"
   RC20A=$?
   set -e
   rm -f "$SHIM20/shasum"
@@ -459,7 +459,7 @@ else
   echo "[INFO] T20A: shasum not present in PATH; skipping shasum-only fallback subcheck"
 fi
 set +e
-OUT20B="$(PATH="$SHIM20" "$INSTALLER" --mode skills-only --target-dir "$T20B" 2>&1)"
+OUT20B="$(PATH="$SHIM20" "${BASH:-bash}" "$INSTALLER" --mode skills-only --target-dir "$T20B" 2>&1)"
 RC20B=$?
 set -e
 # SIGINT trap check
@@ -483,7 +483,7 @@ chmod +x "$SHIM20_INT/cp"
 export SHIM20_INT_COUNT="$TMP_ROOT/shim20_int_count"
 T20C="$TMP_ROOT/t20_sigint"
 set +e
-OUT20C="$(PATH="$SHIM20_INT:$PATH" "$INSTALLER" --mode skills-only --target-dir "$T20C" 2>&1)"
+OUT20C="$(PATH="$SHIM20_INT:$PATH" "${BASH:-bash}" "$INSTALLER" --mode skills-only --target-dir "$T20C" 2>&1)"
 RC20C=$?
 set -e
 if [[ $RC20A -eq 0 && $RC20B -eq 0 && -f "$T20B/skills/windows-python-powershell-env/SKILL.md" && $RC20C -eq 130 && "$OUT20C" == *"Interrupted by signal INT"* ]]; then
@@ -561,7 +561,7 @@ fi
 
 # T23: Empty HOME without --target-dir fails closed with exit=2 (P461-05)
 set +e
-OUT23="$(HOME="" "$INSTALLER" --dry-run --mode skills-only 2>&1)"
+OUT23="$(HOME="" "${BASH:-bash}" "$INSTALLER" --dry-run --mode skills-only 2>&1)"
 RC23=$?
 set -e
 if [[ $RC23 -eq 2 && "$OUT23" == *"UNRESOLVED_PATH: HOME is unset"* && "$OUT23" == *"FAILURE RECOVERY REPORT"* && "$OUT23" != *"[PRE-FLIGHT]"* ]]; then
@@ -648,7 +648,7 @@ fi
 if [[ -n "$REAL_SHASUM" ]]; then
   SHIM27="$TMP_ROOT/shim27"
   mkdir -p "$SHIM27"
-  for bin_dir_cmd in bash python3 cp mv mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed grep; do
+  for bin_dir_cmd in bash python3 cp mv mkdir dirname basename date awk rm ls cat wc find touch mkfifo sed grep mktemp env; do
     p="$(command -v "$bin_dir_cmd" || true)"
     [[ -n "$p" ]] && ln -s "$p" "$SHIM27/$bin_dir_cmd"
   done
@@ -1172,7 +1172,7 @@ else
 fi
 
 # SH-DUP-RECOVERY: add_created_file deduplicates identical recovery entries cleanly
-DUP_SH_OUT="$(bash -c '
+DUP_SH_OUT="$("${BASH:-bash}" -c '
   set -euo pipefail
   CREATED_FILES=()
   eval "$(sed -n "/^add_created_file()/,/^}/p" "'"$INSTALLER"'")"
@@ -1184,6 +1184,69 @@ if [[ "$DUP_SH_OUT" == "COUNT=1" ]]; then
   pass "SH-DUP-RECOVERY: add_created_file prevents duplicate recovery entries"
 else
   fail "SH-DUP-RECOVERY: Duplicate recovery suppression" "out=$DUP_SH_OUT"
+fi
+
+# SH-STAGING-FILE-COLLISION: Non-exclusive pre-existing staging file rejected safely without deletion
+T41="$TMP_ROOT/sh_staging_file_col"
+run_install --mode skills-only --target-dir "$T41"
+SK41="$T41/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_STG_FILE_COL\n' > "$SK41"
+ORIG41_HASH="$(portable_sha256 "$SK41")"
+REAL_MKTEMP="$(command -v mktemp)"
+export REAL_MKTEMP
+SHIM41="$TMP_ROOT/shim41"
+mkdir -p "$SHIM41"
+cat > "$SHIM41/mktemp" <<'EOF'
+#!/usr/bin/env bash
+tmpl="$1"
+if [[ "$tmpl" == *".bak."*".tmp."* ]]; then
+  fake="${tmpl%XXXXXX}COLLID"
+  printf 'PRE_EXISTING_STAGING_OBJ' > "$fake"
+  printf '%s\n' "$fake"
+  exit 0
+fi
+exec "$REAL_MKTEMP" "$@"
+EOF
+chmod +x "$SHIM41/mktemp"
+PATH="$SHIM41:$PATH" run_install --mode skills-only --target-dir "$T41" --yes
+STG41="$(find "$T41/skills/windows-python-powershell-env" -name '*.COLLID' | head -n1)"
+RB41_CNT="$(printf '%s\n' "$RUN_OUT" | { grep -E "^rm -f " || true; } | sed '/^$/d' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILED BACKUP_COLLISION"* && -n "$STG41" && "$(cat "$STG41")" == "PRE_EXISTING_STAGING_OBJ" && "$RB41_CNT" -eq 0 && "$(portable_sha256 "$SK41")" == "$ORIG41_HASH" ]]; then
+  pass "SH-STAGING-FILE-COLLISION: Non-empty staging file collision rejected without overwrite or deletion"
+else
+  fail "SH-STAGING-FILE-COLLISION: Non-empty staging collision" "rc=$RUN_RC rb=$RB41_CNT"
+fi
+
+# SH-STAGING-SYMLINK-COLLISION: Existing symlink returned at staging path rejected safely without following
+T42="$TMP_ROOT/sh_staging_sym_col"
+run_install --mode skills-only --target-dir "$T42"
+SK42="$T42/skills/windows-python-powershell-env/SKILL.md"
+printf 'ORIG_SH_STG_SYM_COL\n' > "$SK42"
+ORIG42_HASH="$(portable_sha256 "$SK42")"
+OUT42="$TMP_ROOT/sh_stg_sym_outside.txt"
+printf 'OUTSIDE_SYM_COLLISION_KEEP\n' > "$OUT42"
+export OUT42
+SHIM42="$TMP_ROOT/shim42"
+mkdir -p "$SHIM42"
+cat > "$SHIM42/mktemp" <<'EOF'
+#!/usr/bin/env bash
+tmpl="$1"
+if [[ "$tmpl" == *".bak."*".tmp."* ]]; then
+  fake="${tmpl%XXXXXX}SYMCOL"
+  ln -s "$OUT42" "$fake"
+  printf '%s\n' "$fake"
+  exit 0
+fi
+exec "$REAL_MKTEMP" "$@"
+EOF
+chmod +x "$SHIM42/mktemp"
+PATH="$SHIM42:$PATH" run_install --mode skills-only --target-dir "$T42" --yes
+STG42="$(find "$T42/skills/windows-python-powershell-env" -type l -name '*.SYMCOL' | head -n1)"
+RB42_CNT="$(printf '%s\n' "$RUN_OUT" | { grep -E "^rm -f " || true; } | sed '/^$/d' | wc -l)"
+if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"FAILED BACKUP_COLLISION"* && -L "$STG42" && "$(cat "$OUT42")" == "OUTSIDE_SYM_COLLISION_KEEP" && "$RB42_CNT" -eq 0 && "$(portable_sha256 "$SK42")" == "$ORIG42_HASH" ]]; then
+  pass "SH-STAGING-SYMLINK-COLLISION: Staging symlink collision rejected safely without modifying target or outside file"
+else
+  fail "SH-STAGING-SYMLINK-COLLISION: Staging symlink collision" "rc=$RUN_RC rb=$RB42_CNT"
 fi
 
 echo ""

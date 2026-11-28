@@ -48,3 +48,11 @@
   - GitHub Actions CI ([.github/workflows/ci.yml](./.github/workflows/ci.yml)): `NOT-TESTED` on live runners (`permissions: contents: read`, `timeout-minutes: 15`, `STATICALLY-REVIEWED`).
   - macOS Bash 3.2: `NOT-TESTED` at runtime (`STATICALLY-REVIEWED` only).
   - Remaining Low/Accepted Risks: User-space TOCTOU (`ACCEPTED-RISK`), pre-copy PID+RANDOM collision in `install.sh` (`STATICALLY-REVIEWED`), documented in [FINAL_KNOWN_LIMITATIONS.md](./FINAL_KNOWN_LIMITATIONS.md).
+
+---
+
+## 5. Post-v1.0.2 Publication & CI Addendum (`GLS-POST-V1.0.2-...-006` — 2026-11-27)
+
+- **Historical Context Preserved:** Sections 1–3 reflect `3b71a56`; Section 4 reflects the pre-`8078a5c` gate (`112` tests, `80` files, before push).
+- **Published Commit & CI Evidence:** Changes were committed and pushed as `8078a5c` (`origin/main`), and GitHub Actions Run `45964701145` passed `windows-verify` (`140390492851`) and `linux-verify` (`140390493146`) (`CI-VERIFIED`).
+- **Latest Post-`8078a5c` Local State (Uncommitted):** Added exclusive `mktemp` staging in `scripts/install.sh` (`SH-STAGING-FILE-COLLISION`, `SH-STAGING-SYMLINK-COLLISION`), closed `V-12` trailing-comment bypasses (`test_38`–`test_39`), added `macos-verify` to [.github/workflows/ci.yml](./.github/workflows/ci.yml) (`NOT-TESTED` on live runner until pushed), and expanded to **`116` tests** across **`85` manifest files**; see [POST_V1_0_2_RELEASE_READINESS.md](./POST_V1_0_2_RELEASE_READINESS.md) and [POST_V1_0_2_CI_VERIFICATION.md](./POST_V1_0_2_CI_VERIFICATION.md).

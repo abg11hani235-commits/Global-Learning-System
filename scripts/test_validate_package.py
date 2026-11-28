@@ -472,6 +472,40 @@ class ValidatorTestSuite(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_38_inline_comment_v12_tokens_rejected_ps(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            ps1 = pkg / "scripts" / "install.ps1"
+            ps1.write_text(
+                "Write-Host 'noop' # $Mode $DryRun $TargetDir $Yes .bak. Assert-NoReparseChain finally "
+                "CreatedFiles BackupPairs Get-FileHash MANIFEST.md learning_index.md learning_history.md "
+                "project_profiles.md function Assert-NoReparseChain function Invoke-SafeStagingCleanup "
+                "function Add-TrackedCreatedFile $script:CreatedFiles = $script:BackupPairs = "
+                "Assert-NoReparseChain -FullPath Invoke-SafeStagingCleanup -StagingPath\n",
+                encoding="utf-8",
+            )
+            rep = vp.validate_package(pkg)
+            self.assertTrue(any(f.check == "V-12" and f.level == "ERROR" for f in rep.findings))
+        finally:
+            tmp.cleanup()
+
+    def test_39_inline_comment_v12_tokens_rejected_sh(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            sh = pkg / "scripts" / "install.sh"
+            sh.write_text(
+                "#!/usr/bin/env bash\n"
+                "echo 'noop' # --mode --dry-run --target-dir --yes .bak. assert_no_symlink_chain "
+                "trap CREATED_FILES BACKUP_DESTS sha256_file MANIFEST.md DONE learning_index.md "
+                "learning_history.md project_profiles.md assert_no_symlink_chain() cleanup_staging_backup() "
+                "add_created_file() sha256_file() trap on_exit EXIT CREATED_FILES+= BACKUP_DESTS+=\n",
+                encoding="utf-8",
+            )
+            rep = vp.validate_package(pkg)
+            self.assertTrue(any(f.check == "V-12" and f.level == "ERROR" for f in rep.findings))
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

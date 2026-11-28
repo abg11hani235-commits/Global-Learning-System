@@ -373,17 +373,23 @@ process_file() {
     else
       mkdir_safe "$RESOLVED_TARGET" "$dest_parent"
       assert_no_symlink_chain "$dest_parent" 1
-      local stage_path="${dest}.tmp.$$.${RANDOM:-0}"
+      local stage_path=""
+      if ! stage_path="$(mktemp "${dest}.tmp.$$.XXXXXX")"; then
+        FAIL_REASON="Failed to create exclusive staging file for: $dest"
+        record_op "FAILED STAGE_CREATE: $dest"
+        echo "$FAIL_REASON" >&2
+        exit 1
+      fi
       assert_containment "$RESOLVED_TARGET" "$stage_path"
-      if [[ -e "$stage_path" || -L "$stage_path" ]]; then
-        FAIL_REASON="Staging path collision detected: $stage_path"
+      if [[ ! -f "$stage_path" || -L "$stage_path" || -s "$stage_path" ]]; then
+        FAIL_REASON="Unsafe or non-exclusive staging path detected: $stage_path"
         record_op "FAILED STAGE_COLLISION: $stage_path"
         echo "$FAIL_REASON" >&2
         exit 1
       fi
+      add_created_file "$stage_path"
       if ! cp "$src" "$stage_path"; then
         if [[ -f "$stage_path" && ! -L "$stage_path" ]]; then
-          add_created_file "$stage_path"
           record_op "FAILED STAGE_COPY (partial artifact tracked): $stage_path"
         else
           record_op "FAILED COPY_CREATE: $dest"
@@ -392,13 +398,6 @@ process_file() {
         echo "$FAIL_REASON" >&2
         exit 1
       fi
-      if [[ ! -f "$stage_path" || -L "$stage_path" ]]; then
-        FAIL_REASON="Staging file was not created safely for '$dest'."
-        record_op "FAILED COPY_CREATE: $dest"
-        echo "$FAIL_REASON" >&2
-        exit 1
-      fi
-      add_created_file "$stage_path"
       if [[ "$(sha256_file "$stage_path")" != "$src_hash" ]]; then
         FAIL_REASON="Hash verification failed on newly created file (staging): $stage_path"
         record_op "FAILED POST_COPY_HASH: $stage_path"
@@ -500,22 +499,25 @@ process_file() {
     exit 1
   fi
 
-  local bak_stage="${backup_path}.tmp.$$.${RANDOM:-0}"
+  assert_no_symlink_chain "$dest_parent" 1
+  local bak_stage=""
+  if ! bak_stage="$(mktemp "${backup_path}.tmp.$$.XXXXXX")"; then
+    FAIL_REASON="Failed to create exclusive backup staging file for '$backup_path'. Aborting."
+    record_op "FAILED BACKUP_CREATE: $backup_path"
+    echo "$FAIL_REASON" >&2
+    exit 1
+  fi
   assert_containment "$RESOLVED_TARGET" "$bak_stage"
-  if [[ -e "$bak_stage" || -L "$bak_stage" ]]; then
-    FAIL_REASON="Backup staging path already exists or is a symlink: '$bak_stage'. Aborting."
+  if [[ ! -f "$bak_stage" || -L "$bak_stage" || -s "$bak_stage" ]]; then
+    FAIL_REASON="Unsafe or colliding backup staging path rejected: '$bak_stage'. Aborting."
     record_op "FAILED BACKUP_COLLISION: $bak_stage"
     echo "$FAIL_REASON" >&2
     exit 1
   fi
 
-  assert_no_symlink_chain "$dest_parent" 1
-  local bak_stage_owned=0
+  local bak_stage_owned=1
   if ! cp "$dest" "$bak_stage"; then
-    if [[ -f "$bak_stage" && ! -L "$bak_stage" ]]; then
-      bak_stage_owned=1
-      cleanup_staging_backup "$bak_stage" "$bak_stage_owned" || true
-    fi
+    cleanup_staging_backup "$bak_stage" "$bak_stage_owned" || true
     FAIL_REASON="Backup creation failed for '$backup_path'. Aborting without modifying destination."
     record_op "FAILED BACKUP_CREATE: $backup_path"
     echo "$FAIL_REASON" >&2
@@ -527,7 +529,6 @@ process_file() {
     echo "$FAIL_REASON" >&2
     exit 1
   fi
-  bak_stage_owned=1
   record_op "BACKUP_CREATED_UNVERIFIED: $bak_stage"
   local bak_stage_hash=""
   bak_stage_hash="$(sha256_file "$bak_stage")" || bak_stage_hash=""

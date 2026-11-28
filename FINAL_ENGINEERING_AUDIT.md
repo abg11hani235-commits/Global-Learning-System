@@ -50,3 +50,12 @@ A complete end-to-end engineering, installer-security, validator, CI-workflow, c
 - **Residual Shell/PS TOCTOU (`ACCEPTED-RISK`):** User-space shell/PowerShell primitives cannot hold kernel `O_NOFOLLOW` directory file descriptors across check-and-write steps.
 - **Pre-Copy Staging Collision in `install.sh` (`STATICALLY-REVIEWED`):** Pre-copy `${backup_path}.tmp.$$.${RANDOM:-0}` collision guard (`[[ -e "$bak_stage" || -L "$bak_stage" ]]`) is verified statically (while mid-staging backup collision is `RUNTIME-TESTED` in `SH-MID-BACKUP-COLLISION`).
 - **Release Decision:** **`APPROVED WITH DOCUMENTED LIMITATIONS`** — no unresolved `CRITICAL`, `HIGH`, or `MEDIUM` defects remain; ready for human maintainer review and commit/push authorization.
+
+---
+
+## 6. Post-v1.0.2 Publication Addendum (2026-11-27 — `GLS-POST-V1.0.2-...-006`)
+
+- **Published Snapshot:** Pre-push gate snapshot above was subsequently committed and pushed as `8078a5ce9dc11acf55b6347cf3080649dd8bde58` (`origin/main`).
+- **GitHub Actions Execution (`CI-VERIFIED` on `8078a5c`):** Run `45964701145` passed `linux-verify` (`140390493146`) and `windows-verify` (`140390492851`).
+- **Post-v1.0.2 Local Hardening (Uncommitted):** Switched `install.sh` staging to exclusive `mktemp "${prefix}.tmp.$$.XXXXXX"`, closed `V-12` inline-comment bypasses (`39` validator tests), added `macos-verify` to `ci.yml` (`NOT-TESTED` on runner until pushed), and expanded to `116` tests across `85` files; see [POST_V1_0_2_ENGINEERING_AUDIT.md](./POST_V1_0_2_ENGINEERING_AUDIT.md) and [POST_V1_0_2_CI_VERIFICATION.md](./POST_V1_0_2_CI_VERIFICATION.md).
+- **Phase 3.2 Closure (`2026-11-28`, Uncommitted beyond `8078a5c`):** Added `Get-PathObjectState` (`[System.IO.File]::GetAttributes` + `Get-Item -Force` + fail-closed error handling) across `scripts/install.ps1` closing PS 5.1 dangling-symlink `Test-Path` blind spots (`39 / 39` Windows tests, `43 / 43` WSL2 POSIX tests, `39 / 39` validator tests = `121` tests across `88` manifest files; macOS runtime & updated CI remain `UNTESTED`). See [PHASE_3_2_SECURITY_CLOSURE_REPORT.md](./PHASE_3_2_SECURITY_CLOSURE_REPORT.md) and [UPDATED_FINAL_ENGINEERING_AUDIT.md](./UPDATED_FINAL_ENGINEERING_AUDIT.md).

@@ -62,3 +62,11 @@
 | **Integrity, Privacy & Git** | Windows + Git | `80/80` manifest parity, `11/11` `<GEMINI_CONFIG>` hashes intact, sibling untouched, `git diff --check` & empty-tree whitespace check exit `0` | `0` | `RUNTIME-TESTED` |
 | **macOS Bash 3.2** | Unavailable | `0` runtime runs | `N/A` | `NOT-TESTED` *(runtime)* / `STATICALLY-REVIEWED` |
 | **GitHub Actions CI** | [.github/workflows/ci.yml](./.github/workflows/ci.yml) | Local config validated only (unpushed) | `N/A` | `NOT-TESTED` |
+
+---
+
+## 6. Post-v1.0.2 Publication & CI Reconciliation (2026-11-27 — `GLS-POST-V1.0.2-...-006`)
+
+- **Historical Section 5 Baseline:** Section 5 records the pre-`8078a5c` local gate run (`112` tests, `80` files, before push).
+- **Published `8078a5c` GitHub CI (`CI-VERIFIED`):** Run `45964701145` executed cleanly on `8078a5c` (`linux-verify` & `windows-verify` `success`).
+- **Latest Post-`8078a5c` Local Verification:** Expanded to **`116` isolated tests (`34` PS + `43` POSIX + `39` Validator, `exit=0`)** across **`85` manifest files**; `macos-verify` in `ci.yml` awaits push (`NOT-TESTED`). See [POST_V1_0_2_TEST_RESULTS.md](./POST_V1_0_2_TEST_RESULTS.md) & [POST_V1_0_2_CI_VERIFICATION.md](./POST_V1_0_2_CI_VERIFICATION.md).

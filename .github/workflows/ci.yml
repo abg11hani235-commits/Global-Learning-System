@@ -52,3 +52,28 @@ jobs:
         run: python -B scripts\test_validate_package.py
       - name: PowerShell installer security & rollback tests (Windows)
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\test_installer.ps1
+
+  macos-verify:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Record macOS, default /bin/bash 3.2, and BSD tool versions
+        run: |
+          sw_vers
+          /bin/bash --version
+          python3 --version
+          which mktemp cp mv shasum find stat
+      - name: Package & manifest validation
+        run: python -B scripts/validate_package.py --root .
+      - name: Python validator unit tests
+        run: python -B scripts/test_validate_package.py
+      - name: Apple default /bin/bash syntax check
+        run: |
+          /bin/bash -n scripts/install.sh
+          /bin/bash -n scripts/test_installer.sh
+      - name: POSIX installer security & rollback tests under /bin/bash (macOS)
+        run: /bin/bash scripts/test_installer.sh

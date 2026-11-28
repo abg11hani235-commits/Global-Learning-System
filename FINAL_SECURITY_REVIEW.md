@@ -30,3 +30,10 @@
   1. **User-Space TOCTOU Window (`LOW`):** Check-to-write races cannot be eliminated atomically without kernel `O_NOFOLLOW` directory-FD APIs unavailable in portable shell/PS 5.1.
   2. **Rename Atomicity Limits (`INFO`):** `Move-Item`/`mv` are same-directory renames (parent-dir atomic in normal single-volume installs, not claimed as cross-filesystem/power-loss ACID transactions).
   3. **macOS Runtime & Privilege Constraints (`NOT-TESTED` / `ACCEPTED-RISK`):** macOS Bash 3.2 runtime is `NOT-TESTED` (`STATICALLY-REVIEWED` only); unprivileged Windows runs test NTFS junctions (`Path-05`, `PS-REPARSE-SWAP`) for `ReparsePoint` rejection rather than privileged file symlinks.
+
+---
+
+## 3. Post-v1.0.2 Security Addendum (2026-11-27 — `GLS-POST-V1.0.2-...-006`)
+
+- **Published `8078a5c` Status:** Commit `8078a5c` (`v1.0.2`) passed GitHub Actions `linux-verify` & `windows-verify` (`Run 45964701145`, `CI-VERIFIED`).
+- **Additional Post-`8078a5c` Local Hardening (Uncommitted):** Eliminated check-then-`cp` staging races in `install.sh` via exclusive `mktemp "${prefix}.tmp.$$.XXXXXX"`, closed trailing-comment `V-12` bypasses in `validate_package.py` (`test_38`–`test_39`), added `macos-verify` to `.github/workflows/ci.yml` (`NOT-TESTED` on live runner until pushed), and in Phase 3.2 (`2026-11-28`) hardened `scripts/install.ps1` (`Get-PathObjectState`) against PS 5.1 `Test-Path` dangling-symlink bypasses (`39 / 39` Windows tests; file symlink `PARTIALLY TESTED` via unprivileged dangling junction + `Test-Path=$false`). See [POST_V1_0_2_SECURITY_REVIEW.md](./POST_V1_0_2_SECURITY_REVIEW.md) and [UPDATED_FINAL_SECURITY_REVIEW.md](./UPDATED_FINAL_SECURITY_REVIEW.md).

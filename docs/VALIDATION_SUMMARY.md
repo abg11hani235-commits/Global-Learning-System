@@ -24,11 +24,11 @@ See [policy-d-ablation-metrics.md](../experiments/benchmarks/policy-d-ablation-m
 | **Windows Installer Security Suite (`scripts/test_installer.ps1`)** | **`TESTED`** | `16` isolated temp tests (`9` path/reparse/quote + `7` failure-injection/rollback) | All executed inside `$env:TEMP`; never touches live `<GEMINI_CONFIG>` |
 | **POSIX Installer (`scripts/install.sh`, Phase 3.1 Baseline)** | **`UNTESTED`** *(Static `V-12` only at Phase 3.1)* | Passed static safety checks (`V-12`) | Historical Phase 3.1 state; superseded for Linux by Phases 4.6–4.7 below |
 
-## Phase 4.6–4.7 & Final Engineering Gate Verification (2026-11-26 / 2026-11-27)
+## Phase 4.6–4.7, `v1.0.2` (`8078a5c`) & Post-v1.0.2 Installer Verification (2026-11-27)
 
 | Platform / Component | Classification | Coverage & Result | Honest Scope Notes |
 |---|---|---|---|
-| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`)** | `34 / 34` in `scripts/test_installer.ps1` (`exit=0`) + `37 / 37` validator unit tests | Executed on Windows 11 Pro (`PS 5.1`, `$env:TEMP`); never touches `<GEMINI_CONFIG>` |
-| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`)** | `41 / 41` in `scripts/test_installer.sh` (`exit=0`) + `bash -n` (`exit=0`) | Executed in WSL2 `Ubuntu 26.04.1 LTS` (`/tmp` disposable dirs) |
-| **macOS (`scripts/install.sh`)** | **Runtime `UNTESTED`** | `0` runtime runs (`UNTESTED`) | No macOS host/VM available; BSD utilities unverified at runtime |
+| **Windows (`scripts/install.ps1`)** | **Runtime Verified (`PASS`) & `CI-VERIFIED` (`8078a5c`)** | `39 / 39` local in `scripts/test_installer.ps1` (`exit=0`) + `39 / 39` validator unit tests (`8078a5c` `windows-verify` Run `45964701145` passed prior to Phase 3.2 diff) | Executed on Windows 11 Pro (`PS 5.1`, `$env:TEMP`) and GitHub `windows-latest` (`8078a5c`); never touches `<GEMINI_CONFIG>` |
+| **Linux WSL2 Ubuntu (`scripts/install.sh`)** | **Runtime Verified (`PASS`) & `CI-VERIFIED` (`8078a5c`)** | `43 / 43` local in `scripts/test_installer.sh` (`exit=0`) + `bash -n` (`exit=0`; `8078a5c` `linux-verify` Run `45964701145` passed) | Executed in WSL2 `Ubuntu 26.04.1 LTS` (`/tmp` disposable dirs) and GitHub `ubuntu-latest` (`8078a5c`) |
+| **macOS (`scripts/install.sh`)** | **Runtime `UNTESTED`** | `0` runtime runs (`UNTESTED`; `macos-verify` added locally to `.github/workflows/ci.yml` awaiting push) | No macOS host/VM available locally; BSD utilities unverified at runtime |
 | **macOS Bash 3.2 Compatibility** | **Static Review Only (`UNTESTED` at runtime)** | Static audit (`POSIX-03`, `POSIX-05`, `P461-02`) | Requires real macOS Bash `3.2.57` execution before claiming runtime support |

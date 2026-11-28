@@ -31,3 +31,11 @@
 2. **Pre-Copy Staging Collision in `scripts/install.sh` (`STATICALLY-REVIEWED`):** Pre-copy `${backup_path}.tmp.$$.${RANDOM:-0}` / `${dest}.tmp.$$.${RANDOM:-0}` collision checks (`[[ -e ... || -L ... ]]`) rely on static review (`$$` + `$RANDOM` are chosen at runtime), whereas mid-staging destination backup collision (`SH-MID-BACKUP-COLLISION`) and Windows staging-path collision (`PS-STAGING-COLLISION`) are `RUNTIME-TESTED`.
 3. **Rename Atomicity Scope (`ACCEPTED-RISK`):** Same-directory `Move-Item` / `mv` promotions require target parents to remain on the same filesystem without hostile concurrent races; cross-filesystem or power-loss fsync transactions are out of scope for shell installers.
 4. **Evidence Taxonomy Distinction:** Static validator assertions (`V-12`, comment-stripped in [scripts/validate_package.py](./scripts/validate_package.py)) verify structural presence (`STATICALLY-REVIEWED`); transaction correctness is evidenced separately by `34` PowerShell and `41` POSIX isolated runtime tests (`RUNTIME-TESTED`).
+
+---
+
+## 4. Post-v1.0.2 Publication Updates (`GLS-POST-V1.0.2-...-006` — 2026-11-27)
+
+1. **GitHub Actions Runner Baseline Updated:** Prior `linux-verify` & `windows-verify` CI status became `CI-VERIFIED` on commit `8078a5c` (Run `45964701145`). Newly added `macos-verify` in [.github/workflows/ci.yml](./.github/workflows/ci.yml) remains `NOT-TESTED` until pushed; see [POST_V1_0_2_CI_VERIFICATION.md](./POST_V1_0_2_CI_VERIFICATION.md).
+2. **`install.sh` Staging Hardened Beyond Section 3 #2:** Replaced `${prefix}.tmp.$$.${RANDOM:-0}` check-then-`cp` with exclusive `mktemp "${prefix}.tmp.$$.XXXXXX"` + `-f && ! -L && ! -s` checks (`SH-STAGING-FILE-COLLISION`, `SH-STAGING-SYMLINK-COLLISION`, `RUNTIME-TESTED` on WSL2 `43 / 43`). Post-`mktemp` shell `cp`/`mv` TOCTOU remains `ACCEPTED-RISK`.
+3. **Inline Comment Bypass Closed (`V-12`):** `_strip_installer_comments` now strips trailing inline `#` comments outside quotes and `${...}` (`test_38`–`test_39`, `39 / 39` `RUNTIME-TESTED`).

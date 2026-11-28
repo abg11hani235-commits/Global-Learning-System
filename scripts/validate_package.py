@@ -773,12 +773,66 @@ def validate_package(root: Path) -> ValidationReport:
 
     # V-12: Installer static safety checks (complements—never replaces—runtime adversarial suites)
     def _strip_installer_comments(rel_path: str, text: str) -> str:
-        """Strip standalone comment lines and PS block comments so comments cannot satisfy V-12."""
+        """Strip block, full-line, and trailing comments outside quotes and Bash ${...} expansions."""
         cleaned = text
         if rel_path.endswith(".ps1"):
             cleaned = re.sub(r"<#.*?#>", " ", cleaned, flags=re.DOTALL)
-        # Drop lines whose first non-whitespace character is '#' (preserves ${#arr[@]} / ${v#p} in Bash code)
-        return "\n".join(line for line in cleaned.splitlines() if not line.lstrip().startswith("#"))
+
+        out_lines: List[str] = []
+        is_sh = rel_path.endswith(".sh")
+        for line in cleaned.splitlines():
+            in_single = False
+            in_double = False
+            brace_depth = 0
+            escape = False
+            cut = len(line)
+            i = 0
+            n = len(line)
+            while i < n:
+                ch = line[i]
+                if escape:
+                    escape = False
+                    i += 1
+                    continue
+                if ch == "\\" and not in_single and (is_sh or in_double):
+                    escape = True
+                    i += 1
+                    continue
+                if ch == "'" and not in_double:
+                    if not is_sh and in_single and i + 1 < n and line[i + 1] == "'":
+                        i += 2
+                        continue
+                    in_single = not in_single
+                    i += 1
+                    continue
+                if ch == "`" and not is_sh and in_double:
+                    i += 2
+                    continue
+                if ch == '"' and not in_single:
+                    in_double = not in_double
+                    i += 1
+                    continue
+                if is_sh and not in_single:
+                    if ch == "$" and i + 1 < n and line[i + 1] == "{":
+                        brace_depth += 1
+                        i += 2
+                        continue
+                    if brace_depth > 0:
+                        if ch == "{":
+                            brace_depth += 1
+                        elif ch == "}":
+                            brace_depth -= 1
+                        i += 1
+                        continue
+                if not in_single and not in_double and brace_depth == 0 and ch == "#":
+                    if i == 0 or line[i - 1].isspace():
+                        cut = i
+                        break
+                i += 1
+            stripped = line[:cut]
+            if stripped.strip():
+                out_lines.append(stripped)
+        return "\n".join(out_lines)
 
     for irel, req_tokens, structural_patterns in (
         (
@@ -797,12 +851,14 @@ def validate_package(root: Path) -> ValidationReport:
                 "MANIFEST.md",
             ),
             (
-                (r"function\s+Assert-NoReparseChain\b", "Assert-NoReparseChain function definition"),
-                (r"function\s+Invoke-SafeStagingCleanup\b", "Invoke-SafeStagingCleanup function definition"),
-                (r"function\s+Add-TrackedCreatedFile\b", "Add-TrackedCreatedFile function definition"),
-                (r"\bfinally\s*\{", "finally recovery block"),
-                (r"\$script:CreatedFiles\b", "CreatedFiles transaction list"),
-                (r"\$script:BackupPairs\b", "BackupPairs transaction list"),
+                (r"(?m)^\s*function\s+Assert-NoReparseChain\b", "Assert-NoReparseChain function definition"),
+                (r"(?m)^\s*function\s+Invoke-SafeStagingCleanup\b", "Invoke-SafeStagingCleanup function definition"),
+                (r"(?m)^\s*function\s+Add-TrackedCreatedFile\b", "Add-TrackedCreatedFile function definition"),
+                (r"(?m)^\s*(?:\}\s*)?finally\s*\{", "finally recovery block"),
+                (r"(?m)^\s*\$script:CreatedFiles\s*=", "CreatedFiles transaction initialization"),
+                (r"(?m)^\s*\$script:BackupPairs\s*=", "BackupPairs transaction initialization"),
+                (r"(?m)\bAssert-NoReparseChain\s+-FullPath\b", "Assert-NoReparseChain enforcement call"),
+                (r"(?m)\bInvoke-SafeStagingCleanup\s+-StagingPath\b", "Invoke-SafeStagingCleanup call"),
             ),
         ),
         (
@@ -822,12 +878,15 @@ def validate_package(root: Path) -> ValidationReport:
                 "DONE",
             ),
             (
-                (r"assert_no_symlink_chain\s*\(\)", "assert_no_symlink_chain function definition"),
-                (r"cleanup_staging_backup\s*\(\)", "cleanup_staging_backup function definition"),
-                (r"add_created_file\s*\(\)", "add_created_file function definition"),
-                (r"\btrap\s+on_exit\s+EXIT\b", "EXIT recovery trap"),
-                (r"CREATED_FILES\+=", "CREATED_FILES transaction update"),
-                (r"BACKUP_DESTS\+=", "BACKUP_DESTS transaction update"),
+                (r"(?m)^\s*assert_no_symlink_chain\s*\(\)", "assert_no_symlink_chain function definition"),
+                (r"(?m)^\s*cleanup_staging_backup\s*\(\)", "cleanup_staging_backup function definition"),
+                (r"(?m)^\s*add_created_file\s*\(\)", "add_created_file function definition"),
+                (r"(?m)^\s*sha256_file\s*\(\)", "sha256_file function definition"),
+                (r"(?m)^\s*trap\s+on_exit\s+EXIT\b", "EXIT recovery trap"),
+                (r"(?m)^\s*CREATED_FILES\+=", "CREATED_FILES transaction update"),
+                (r"(?m)^\s*BACKUP_DESTS\+=", "BACKUP_DESTS transaction update"),
+                (r"(?m)\bassert_no_symlink_chain\s+\"", "assert_no_symlink_chain enforcement call"),
+                (r"(?m)\bcleanup_staging_backup\s+\"", "cleanup_staging_backup call"),
             ),
         ),
     ):
