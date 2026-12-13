@@ -2,6 +2,6 @@
 # never checks out or warns about CRLF bytes that break Linux/macOS execution
 # ($'\r': command not found).
 # Other extensions (*.py, *.md, *.yml, *.ps1) are intentionally left to Git
-# defaults because all 94 tracked files are stored as i/lf and those runtimes
+# defaults because all tracked files are stored as i/lf and those runtimes
 # do not require overriding Windows checkout behavior.
 *.sh text eol=lf
