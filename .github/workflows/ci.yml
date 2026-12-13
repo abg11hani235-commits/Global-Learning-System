@@ -64,6 +64,7 @@ jobs:
       - name: Record macOS, default /bin/bash 3.2, and BSD tool versions
         run: |
           sw_vers
+          uname -a
           /bin/bash --version
           python3 --version
           which mktemp cp mv shasum find stat

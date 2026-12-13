@@ -874,6 +874,7 @@ def validate_package(root: Path) -> ValidationReport:
                 "CREATED_FILES",
                 "BACKUP_DESTS",
                 "sha256_file",
+                "mktemp",
                 "MANIFEST.md",
                 "DONE",
             ),
@@ -887,6 +888,7 @@ def validate_package(root: Path) -> ValidationReport:
                 (r"(?m)^\s*BACKUP_DESTS\+=", "BACKUP_DESTS transaction update"),
                 (r"(?m)\bassert_no_symlink_chain\s+\"", "assert_no_symlink_chain enforcement call"),
                 (r"(?m)\bcleanup_staging_backup\s+\"", "cleanup_staging_backup call"),
+                (r'(?m)\bmktemp\s+"', "exclusive mktemp staging call"),
             ),
         ),
     ):
@@ -913,6 +915,23 @@ def validate_package(root: Path) -> ValidationReport:
             report.add("ERROR", "V-12", irel, "Unsafe 'mkdir -p' bypasses component-by-component symlink inspection")
         if irel == "scripts/install.ps1" and re.search(r"\b(?:Invoke-Expression|iex)\b", icode, re.IGNORECASE):
             report.add("ERROR", "V-12", irel, "Unsafe dynamic code evaluation detected in PowerShell installer")
+
+    # V-15: Reject CR (0x0D) bytes in any *.sh file in the repository working tree
+    for rel, path in sorted(file_rels.items()):
+        if path.suffix.lower() != ".sh":
+            continue
+        try:
+            raw_bytes = path.read_bytes()
+        except OSError as exc:
+            report.add("ERROR", "V-15", rel, f"Cannot read shell script bytes: {exc}")
+            continue
+        if b"\r" in raw_bytes:
+            report.add(
+                "ERROR",
+                "V-15",
+                rel,
+                "POSIX shell script contains CR (0x0D) byte(s); LF-only line endings are required",
+            )
 
     # V-14: Enforce parity between README.md and docs/VALIDATION_SUMMARY.md test/manifest counts
     val_summary_rel = "docs/VALIDATION_SUMMARY.md"

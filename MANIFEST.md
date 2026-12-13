@@ -15,6 +15,7 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `LEARNING_CATALOG.md`
 - `PROMPTS_CATALOG.md`
 - `.gitignore`
+- `.gitattributes`
 - `.github/workflows/ci.yml`
 
 ## Plugins (`2`)
@@ -68,8 +69,9 @@ Authoritative file inventory for **Global Learning System**. `scripts/validate_p
 - `docs/THREAT_MODEL.md`
 - `docs/VALIDATION_SUMMARY.md`
 
-## Audit History Archive (`31`)
+## Audit History Archive (`32`)
 - `docs/audit-history/README.md`
+- `docs/audit-history/NEXT_RELEASE_CLOSURE_REPORT.md`
 - `docs/audit-history/FINAL_COMPLETION_REPORT.md`
 - `docs/audit-history/FINAL_ENGINEERING_AUDIT.md`
 - `docs/audit-history/FINAL_KNOWN_LIMITATIONS.md`
