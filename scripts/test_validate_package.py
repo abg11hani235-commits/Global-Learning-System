@@ -443,11 +443,11 @@ class ValidatorTestSuite(unittest.TestCase):
             sh = pkg / "scripts" / "install.sh"
             sh.write_text(
                 "#!/usr/bin/env bash\n"
-                "# --mode --dry-run --target-dir --yes .bak. assert_no_symlink_chain\n"
+                "# --mode --dry-run --target-dir --yes .bak. assert_no_symlink_chain mktemp\n"
                 "# trap CREATED_FILES BACKUP_DESTS sha256_file MANIFEST.md DONE\n"
                 "# learning_index.md learning_history.md project_profiles.md\n"
                 "# assert_no_symlink_chain() cleanup_staging_backup() add_created_file()\n"
-                "# trap on_exit EXIT CREATED_FILES+= BACKUP_DESTS+=\n"
+                "# trap on_exit EXIT CREATED_FILES+= BACKUP_DESTS+= mktemp \"x\"\n"
                 "echo 'no-op'\n",
                 encoding="utf-8",
             )
@@ -491,10 +491,10 @@ class ValidatorTestSuite(unittest.TestCase):
             sh = pkg / "scripts" / "install.sh"
             sh.write_text(
                 "#!/usr/bin/env bash\n"
-                "echo 'noop' # --mode --dry-run --target-dir --yes .bak. assert_no_symlink_chain "
+                "echo 'noop' # --mode --dry-run --target-dir --yes .bak. assert_no_symlink_chain mktemp "
                 "trap CREATED_FILES BACKUP_DESTS sha256_file MANIFEST.md DONE learning_index.md "
                 "learning_history.md project_profiles.md assert_no_symlink_chain() cleanup_staging_backup() "
-                "add_created_file() sha256_file() trap on_exit EXIT CREATED_FILES+= BACKUP_DESTS+=\n",
+                "add_created_file() sha256_file() trap on_exit EXIT CREATED_FILES+= BACKUP_DESTS+= mktemp \"x\"\n",
                 encoding="utf-8",
             )
             rep = vp.validate_package(pkg)
@@ -505,14 +505,36 @@ class ValidatorTestSuite(unittest.TestCase):
     def test_40_readme_validation_summary_drift_rejected(self) -> None:
         tmp, pkg = self.make_fixture()
         try:
+            import re
+
             readme = pkg / "README.md"
             orig = readme.read_text(encoding="utf-8")
-            drifted = orig.replace("`40` unit tests in [test_validate_package.py]", "`99` unit tests in [test_validate_package.py]")
-            self.assertNotEqual(orig, drifted, "README.md must contain canonical validator unit test count")
+            drifted, n = re.subn(
+                r"`\d+` unit tests in \[test_validate_package\.py\]",
+                "`99` unit tests in [test_validate_package.py]",
+                orig,
+            )
+            self.assertEqual(n, 1, "README.md must contain canonical validator unit test count")
             readme.write_text(drifted, encoding="utf-8")
             rep = vp.validate_package(pkg)
             self.assertTrue(
                 any(f.check == "V-14" and f.level == "ERROR" and "drift" in f.message for f in rep.findings)
+            )
+        finally:
+            tmp.cleanup()
+
+    def test_41_missing_mktemp_staging_in_posix_installer_rejected(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            sh = pkg / "scripts" / "install.sh"
+            txt = sh.read_text(encoding="utf-8")
+            mutated = txt.replace('mktemp "${dest}.tmp.$$.XXXXXX"', 'printf "%s" "${dest}.tmp.$$.${RANDOM:-0}"')
+            mutated = mutated.replace('mktemp "${backup_path}.tmp.$$.XXXXXX"', 'printf "%s" "${backup_path}.tmp.$$.${RANDOM:-0}"')
+            self.assertNotEqual(txt, mutated)
+            sh.write_text(mutated, encoding="utf-8", newline="\n")
+            rep = vp.validate_package(pkg)
+            self.assertTrue(
+                any(f.check == "V-12" and f.level == "ERROR" and "mktemp" in f.message for f in rep.findings)
             )
         finally:
             tmp.cleanup()

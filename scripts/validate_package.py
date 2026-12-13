@@ -874,6 +874,7 @@ def validate_package(root: Path) -> ValidationReport:
                 "CREATED_FILES",
                 "BACKUP_DESTS",
                 "sha256_file",
+                "mktemp",
                 "MANIFEST.md",
                 "DONE",
             ),
@@ -887,6 +888,7 @@ def validate_package(root: Path) -> ValidationReport:
                 (r"(?m)^\s*BACKUP_DESTS\+=", "BACKUP_DESTS transaction update"),
                 (r"(?m)\bassert_no_symlink_chain\s+\"", "assert_no_symlink_chain enforcement call"),
                 (r"(?m)\bcleanup_staging_backup\s+\"", "cleanup_staging_backup call"),
+                (r'(?m)\bmktemp\s+"', "exclusive mktemp staging call"),
             ),
         ),
     ):

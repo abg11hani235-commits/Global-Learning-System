@@ -4,15 +4,15 @@ This summary is the single source of truth for current package test counts, mani
 
 ## Canonical Verification Counts (Pinned Status)
 
-| Component / Suite | Count | Tested At Commit | Host / Runtime & Result | Status Relative to Docs Commit |
+| Component / Suite | Count | Tested At Snapshot | Host / Runtime & Result | Evidence Label |
 |---|---|---|---|---|
-| **Manifest Tracked Files** ([MANIFEST.md](../MANIFEST.md)) | **`93`** | `HEAD` | `93` files scanned (`2` plugins, `5` skills), `0` errors, `0` warnings | Re-run at `HEAD` |
-| **Validator Unit Suite** ([test_validate_package.py](../scripts/test_validate_package.py)) | **`40`** | `HEAD` | Windows (`Python 3.12.10`): `40 / 40 OK` (`0` failed); WSL2 (`Python 3.14.4`): `40 / 40 OK` at `74f0f27` | Windows re-run at `HEAD`; WSL2 verified at `74f0f27` *(not re-run at `HEAD`)* |
-| **Windows Installer Suite** ([test_installer.ps1](../scripts/test_installer.ps1)) | **`39`** | `74f0f27` | Windows `11 Pro (10.0.26300)`, `PowerShell 5.1.26100.9818`: `39 passed, 0 failed, 0 skipped` (`exit=0`; AST `0` errors) | Verified at `74f0f27`, **not re-run at `HEAD`** *(PS scripts unchanged since `74f0f27`)* |
-| **POSIX Installer Suite** ([test_installer.sh](../scripts/test_installer.sh)) | **`43`** | `2acf5d8` *(Linux WSL2)* | WSL2 `Ubuntu 26.04.1 LTS` (`Linux 6.18.58.1-microsoft-standard-WSL2 x86_64`, `GNU bash 5.3.9`): `RUNNING_WITH=/bin/bash 5.3.9(1)-release`, `43 passed, 0 failed` (`exit=0`); `bash -n` `exit=0`; **macOS `/bin/bash 3.2`: `UNTESTED`** | Linux verified at `2acf5d8` *(after Step 0a `test_installer.sh` edit)*, **not re-run at `HEAD`**; macOS **`UNTESTED`** |
-| **GitHub Actions CI (`linux-verify`, `windows-verify`)** ([ci.yml](../.github/workflows/ci.yml)) | — | `8078a5c` *(Run `45964701145`)* | Remote `ubuntu-latest` & `windows-latest` passed on `8078a5c` | **verified at `8078a5c`, not re-run at `HEAD`** (`macos-verify` **`UNTESTED`**) |
+| **Manifest Tracked Files** ([MANIFEST.md](../MANIFEST.md)) | **`94`** | `2026-12-13` (`3b12dc5` + local closure diff) | `94` files scanned (`2` plugins, `5` skills), `0` errors, `0` warnings | **`RUNTIME-TESTED`** |
+| **Validator Unit Suite** ([test_validate_package.py](../scripts/test_validate_package.py)) | **`41`** | `2026-12-13` (`3b12dc5` + local closure diff) | Windows (`Python 3.12.10`): `41 / 41 OK` (`0` failed); WSL2 (`Python 3.14.4`): `41 / 41 OK` | **`RUNTIME-TESTED`** |
+| **Windows Installer Suite** ([test_installer.ps1](../scripts/test_installer.ps1)) | **`39`** | `2026-12-13` (`3b12dc5` + local closure diff) | Windows `11 Pro (10.0.26300)`, `PowerShell 5.1.26100.10248`: `39 passed, 0 failed, 0 skipped` (`exit=0`; AST `0` errors) | **`RUNTIME-TESTED`** |
+| **POSIX Installer Suite** ([test_installer.sh](../scripts/test_installer.sh)) | **`43`** | `2026-12-13` (`3b12dc5` + local closure diff) | WSL2 `Ubuntu 26.04.1 LTS` (`Linux 6.18.58.1-microsoft-standard-WSL2 x86_64`, `GNU bash 5.3.9(1)-release`): `43 passed, 0 failed` (`exit=0`); `bash -n` `exit=0`; **macOS Apple `/bin/bash 3.2` & BSD `mktemp`: `NOT-TESTED`** | **`RUNTIME-TESTED`** *(Linux)* / **`NOT-TESTED`** *(macOS)* |
+| **GitHub Actions CI (`linux-verify`, `windows-verify`, `macos-verify`)** ([ci.yml](../.github/workflows/ci.yml)) | — | `8078a5c` *(Run `45964701145`)* vs current diff | Prior `8078a5c` passed `linux-verify` & `windows-verify` (**`CI-VERIFIED`** historically); current `3b12dc5` + closure diff (incl. `macos-verify`) is **`NOT-TESTED`** on GitHub runners (local YAML parsed via `PyYAML 6.0.3`: **`STATICALLY-REVIEWED`**) | **`NOT-TESTED`** *(at HEAD)* |
 
-> Local commit hashes referenced above (`74f0f27` full 3-suite baseline and `2acf5d8` Step 0a POSIX re-run) are direct ancestors on `main` and will exist on GitHub when pushed. Only docs (`README.md`, `docs/VALIDATION_SUMMARY.md`) changed after `5ffe549`.
+> Dated `2026-12-13` verification baseline: branch `phase-1-2-hygiene` (`base HEAD` = `3b12dc50f23eb90e0b8a8c3bfcd049f4caedc7eb`) with uncommitted `GLS-NEXT-RELEASE-CLOSURE-007` working-tree hardening changes ready for maintainer review and commit/PR. All prior `74f0f27` / `2acf5d8` runs are superseded by this `2026-12-13` full 3-suite verification.
 
 ## Per-Phase Empirical Retrieval & Lifecycle Matrix
 

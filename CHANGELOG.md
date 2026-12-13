@@ -2,7 +2,12 @@
 
 All notable milestones for the public **Global Learning System** package are documented here.
 
-## [Unreleased — Post-v1.0.2 Hardening & Repo Hygiene] - 2026-11-28
+## [Unreleased — Post-v1.0.2 Hardening & Repo Hygiene] - 2026-12-13
+
+### Changed & Hardened (`GLS-NEXT-RELEASE-CLOSURE-007` — 2026-12-13)
+- Guarded `parts[@]` iteration against Bash 3.2 `set -u` empty-array expansion inside `normalize_posix_abs` ([scripts/install.sh](./scripts/install.sh)) and verified GNU `mktemp` same-directory trailing-`XXXXXX` staging creation on WSL2 Ubuntu (`BSD mktemp` & Apple `/bin/bash 3.2` remain `NOT-TESTED` locally until CI execution).
+- Strengthened `V-12` in [scripts/validate_package.py](./scripts/validate_package.py) to require `mktemp` staging in `scripts/install.sh` (updating `test_36`/`test_39` and adding `test_41` -> `41` validator unit tests in [scripts/test_validate_package.py](./scripts/test_validate_package.py)).
+- Added `uname -a` logging to `macos-verify` in [.github/workflows/ci.yml](./.github/workflows/ci.yml) (`PyYAML 6.0.3` syntax check verified), grouped [docs/audit-history/README.md](./docs/audit-history/README.md) by release epoch with immutable snapshot banners, added [docs/audit-history/NEXT_RELEASE_CLOSURE_REPORT.md](./docs/audit-history/NEXT_RELEASE_CLOSURE_REPORT.md), reconciled [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md), [README.md](./README.md), and [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md), and registered `94` files in [MANIFEST.md](./MANIFEST.md).
 
 ### Changed & Added (Phase 2 Pinning, CI Hardening, & Phase 3 Batch A Docs)
 - Pinned `actions/checkout` (`v4.4.0`, `11d5960a326750d5838078e36cf38b85af677262`) and `actions/setup-python` (`v5.6.0`, `a26af69be951a213d495a4c3e4e4022e16d87065`) in [.github/workflows/ci.yml](./.github/workflows/ci.yml) and enforced fail-closed Apple `/bin/bash` `3.2` verification (`PATH="/bin:/usr/bin:$PATH"` + `RUNNING_WITH` assertion in [scripts/test_installer.sh](./scripts/test_installer.sh)).

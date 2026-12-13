@@ -151,14 +151,16 @@ normalize_posix_abs() {
   local -a stack=()
   read -ra parts <<< "$raw"
   local seg
-  for seg in "${parts[@]}"; do
-    [[ -z "$seg" || "$seg" == "." ]] && continue
-    if [[ "$seg" == ".." ]]; then
-      echo "Unsafe path traversal '..' rejected: $raw" >&2
-      return 1
-    fi
-    stack+=("$seg")
-  done
+  if [[ ${#parts[@]} -gt 0 ]]; then
+    for seg in "${parts[@]}"; do
+      [[ -z "$seg" || "$seg" == "." ]] && continue
+      if [[ "$seg" == ".." ]]; then
+        echo "Unsafe path traversal '..' rejected: $raw" >&2
+        return 1
+      fi
+      stack+=("$seg")
+    done
+  fi
   if [[ ${#stack[@]} -eq 0 ]]; then
     echo "Unsafe filesystem root rejected: $raw" >&2
     return 1
