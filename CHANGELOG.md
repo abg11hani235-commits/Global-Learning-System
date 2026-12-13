@@ -4,6 +4,11 @@ All notable milestones for the public **Global Learning System** package are doc
 
 ## [Unreleased — Post-v1.0.2 Hardening & Repo Hygiene] - 2026-12-13
 
+### Added & Hardened (`GLS-EOL-HARDENING-008` — 2026-12-13)
+- Added [.gitattributes](./.gitattributes) (`*.sh text eol=lf`) to prevent Windows `core.autocrlf=true` checkout conversion or `LF will be replaced by CRLF` warnings on POSIX shell scripts while leaving all existing `i/lf`-indexed non-shell files unchanged.
+- Added `V-15` in [scripts/validate_package.py](./scripts/validate_package.py) to fail closed when any `*.sh` working-tree file contains CR (`0x0D`) bytes, plus negative regression test `test_42_shell_script_cr_bytes_rejected` (`42` validator unit tests in [scripts/test_validate_package.py](./scripts/test_validate_package.py)).
+- Registered [.gitattributes](./.gitattributes) in [MANIFEST.md](./MANIFEST.md) (`95` tracked files; runtime payload unchanged at `12` files and Layer 1 unchanged at `4,334 B`) and synchronized counts across [README.md](./README.md), [docs/VALIDATION_SUMMARY.md](./docs/VALIDATION_SUMMARY.md), and [KNOWN_LIMITATIONS.md](./KNOWN_LIMITATIONS.md).
+
 ### Changed & Hardened (`GLS-NEXT-RELEASE-CLOSURE-007` — 2026-12-13)
 - Guarded `parts[@]` iteration against Bash 3.2 `set -u` empty-array expansion inside `normalize_posix_abs` ([scripts/install.sh](./scripts/install.sh)) and verified GNU `mktemp` same-directory trailing-`XXXXXX` staging creation on WSL2 Ubuntu (`BSD mktemp` & Apple `/bin/bash 3.2` remain `NOT-TESTED` locally until CI execution).
 - Strengthened `V-12` in [scripts/validate_package.py](./scripts/validate_package.py) to require `mktemp` staging in `scripts/install.sh` (updating `test_36`/`test_39` and adding `test_41` -> `41` validator unit tests in [scripts/test_validate_package.py](./scripts/test_validate_package.py)).

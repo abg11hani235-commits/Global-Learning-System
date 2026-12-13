@@ -539,6 +539,36 @@ class ValidatorTestSuite(unittest.TestCase):
         finally:
             tmp.cleanup()
 
+    def test_42_shell_script_cr_bytes_rejected(self) -> None:
+        tmp, pkg = self.make_fixture()
+        try:
+            install_sh = pkg / "scripts" / "install.sh"
+            orig_install = install_sh.read_bytes()
+            install_sh.write_bytes(orig_install.replace(b"\n", b"\r\n"))
+            rep1 = vp.validate_package(pkg)
+            self.assertTrue(
+                any(
+                    f.check == "V-15" and f.level == "ERROR" and f.path == "scripts/install.sh"
+                    for f in rep1.findings
+                ),
+                "Expected V-15 ERROR when scripts/install.sh contains CRLF bytes",
+            )
+
+            install_sh.write_bytes(orig_install)
+            test_sh = pkg / "scripts" / "test_installer.sh"
+            orig_test = test_sh.read_bytes()
+            test_sh.write_bytes(orig_test + b"# trailing cr\r\n")
+            rep2 = vp.validate_package(pkg)
+            self.assertTrue(
+                any(
+                    f.check == "V-15" and f.level == "ERROR" and f.path == "scripts/test_installer.sh"
+                    for f in rep2.findings
+                ),
+                "Expected V-15 ERROR when scripts/test_installer.sh contains CR byte(s)",
+            )
+        finally:
+            tmp.cleanup()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

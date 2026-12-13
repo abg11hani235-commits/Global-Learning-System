@@ -916,6 +916,23 @@ def validate_package(root: Path) -> ValidationReport:
         if irel == "scripts/install.ps1" and re.search(r"\b(?:Invoke-Expression|iex)\b", icode, re.IGNORECASE):
             report.add("ERROR", "V-12", irel, "Unsafe dynamic code evaluation detected in PowerShell installer")
 
+    # V-15: Reject CR (0x0D) bytes in any *.sh file in the repository working tree
+    for rel, path in sorted(file_rels.items()):
+        if path.suffix.lower() != ".sh":
+            continue
+        try:
+            raw_bytes = path.read_bytes()
+        except OSError as exc:
+            report.add("ERROR", "V-15", rel, f"Cannot read shell script bytes: {exc}")
+            continue
+        if b"\r" in raw_bytes:
+            report.add(
+                "ERROR",
+                "V-15",
+                rel,
+                "POSIX shell script contains CR (0x0D) byte(s); LF-only line endings are required",
+            )
+
     # V-14: Enforce parity between README.md and docs/VALIDATION_SUMMARY.md test/manifest counts
     val_summary_rel = "docs/VALIDATION_SUMMARY.md"
     readme_rel = "README.md"

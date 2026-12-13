@@ -82,3 +82,38 @@
 ## 5. Maintainer Next Steps (Phase 4 Stop Gate)
 
 `MAINTAINER NEXT STEPS: review git diff, commit, push the branch, open GitHub Actions, confirm linux-verify, windows-verify, macos-verify for the exact commit, and send me the macos-verify log.`
+
+---
+
+## 6. Addendum — EOL Hardening (`GLS-EOL-HARDENING-008`, 2026-12-13)
+
+- **Scope:** Prevent Windows `core.autocrlf=true` line-ending corruption (`$'\r': command not found` and `LF will be replaced by CRLF` warnings) on POSIX shell scripts while preserving the staged `GLS-NEXT-RELEASE-CLOSURE-007` index untouched for separate maintainer commits.
+- **Step 1 Baseline (`phase-1-2-hygiene`, `HEAD=3b12dc5`):** `core.autocrlf=true`; zero `.gitattributes`; `94 / 94` tracked files indexed as `i/lf` (zero `i/crlf` or `i/mixed`, both `*.sh` files `i/lf w/lf`); unmanifested root `.gitattributes` confirmed to emit `WARNING (V-02)` (`errors=0, warnings=1`).
+
+### Files Created / Modified (`GLS-EOL-HARDENING-008`)
+
+- Created [.gitattributes](../../.gitattributes) (`*.sh text eol=lf` only; zero side-effect diffs on existing `94` tracked files; `scripts/install.sh` and `scripts/test_installer.sh` report `i/lf w/lf attr/text eol=lf`).
+- Modified [validate_package.py](../../scripts/validate_package.py) (`V-15`: fails closed with `ERROR` if any `*.sh` working-tree file contains CR `0x0D` bytes).
+- Modified [test_validate_package.py](../../scripts/test_validate_package.py) (added `test_42_shell_script_cr_bytes_rejected`; `42` total unit tests).
+- Modified [MANIFEST.md](../../MANIFEST.md) (`95` entries; runtime payload unchanged at `12`, Layer 1 unchanged at `4,334 B`), [README.md](../../README.md), [VALIDATION_SUMMARY.md](../VALIDATION_SUMMARY.md), [KNOWN_LIMITATIONS.md](../../KNOWN_LIMITATIONS.md), and [CHANGELOG.md](../../CHANGELOG.md).
+
+### Verification Summary (`GLS-EOL-HARDENING-008`, Observed Runtime Results)
+
+| Check | Command | Environment | Exit Code | Observed Result | Classification |
+|---|---|---|---:|---|---|
+| **PowerShell AST** | `Parser::ParseFile` (`install.ps1`, `test_installer.ps1`) | Win 11 / PS 5.1 | `0` | `AST install.ps1 errors=0`, `AST test_installer.ps1 errors=0` | `RUNTIME-TESTED` |
+| **Package Validator (Win)** | `& '<python312>' -B scripts/validate_package.py --root .` | Win / Py 3.12.10 | `0` | `Scanned 95 files (2 plugins, 5 skills); errors=0, warnings=0` | `RUNTIME-TESTED` |
+| **Validator Unit Suite (Win)** | `& '<python312>' -B scripts/test_validate_package.py` | Win / Py 3.12.10 | `0` | `Ran 42 tests -> OK` (`42` pass, `0` fail, `0` skip) | `RUNTIME-TESTED` |
+| **Windows Installer Suite** | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test_installer.ps1` | Win 11 / PS 5.1 | `0` | `passed=39 failed=0 skipped=0` | `RUNTIME-TESTED` |
+| **Bash Syntax & Suite (WSL2)** | `wsl -d Ubuntu -- bash -n` + `bash scripts/test_installer.sh` | WSL2 Bash 5.3.9 | `0` | `bash -n` `exit=0`; `passed=43 failed=0` | `RUNTIME-TESTED` |
+| **Validator & Unit Suite (WSL2)** | `wsl -d Ubuntu -- python3 -B scripts/validate_package.py --root .` & `test_validate_package.py` | WSL2 Py 3.14.4 | `0` | `95` files `errors=0, warnings=0`; `42 / 42 OK` | `RUNTIME-TESTED` |
+| **Git & EOL Integrity** | `git diff --check`, `git diff --cached --check`, `git ls-files --eol` | Win Git | `0` | Both `diff --check` `exit=0`; `*.sh` `i/lf w/lf attr/text eol=lf` (`0` CR bytes) | `RUNTIME-TESTED` |
+| **Protected Config Hashes** | SHA-256 baseline check on `<GEMINI_CONFIG>` | Win / Py 3.12.10 | `0` | `12 / 12` SHA-256 baseline match (`CFG_ALL_MATCH=True`) | `RUNTIME-TESTED` |
+
+### Remaining Limitations & Untested Scope
+
+- **macOS & GitHub Actions:** macOS (`/bin/bash 3.2`, BSD `mktemp`) and updated GitHub Actions CI runs remain **`NOT-TESTED`** until pushed and executed on GitHub runners.
+- **Non-Shell EOL Defaults:** Non-shell tracked files (`*.py`, `*.md`, `*.yml`, `*.ps1`) keep repository defaults (`i/lf` index with Windows `core.autocrlf=true` checkout behavior) (`STATICALLY-REVIEWED`).
+- **Residual User-Space TOCTOU Window:** Remains **`ACCEPTED-RISK`** (`LOW`).
+
+`MAINTAINER NEXT STEPS: review git diff, commit, push, confirm CI for this commit.`
