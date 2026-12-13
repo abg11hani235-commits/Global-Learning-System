@@ -8,6 +8,10 @@ echo "RUNNING_WITH=${BASH:-bash} ${BASH_VERSION:-unknown}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_SRC="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+if [[ -z "$REPO_SRC" || ! -f "$REPO_SRC/MANIFEST.md" || ! -f "$REPO_SRC/scripts/install.sh" ]]; then
+  echo "ERROR: could not resolve the repository root from '$SCRIPT_DIR' (refusing to copy an unknown tree)." >&2
+  exit 2
+fi
 
 # On macOS, /tmp is a symlink to /private/tmp; resolve physical temp root.
 BASE_TMP="/tmp"
@@ -31,9 +35,11 @@ chmod +x "$INSTALLER"
 
 PASSED=0
 FAILED=0
+SKIPPED=0
 
 pass() { PASSED=$((PASSED + 1)); echo "[PASS] $1"; }
 fail() { FAILED=$((FAILED + 1)); echo "[FAIL] $1 :: $2"; }
+skip() { SKIPPED=$((SKIPPED + 1)); echo "[SKIP] $1 :: $2"; }
 
 portable_sha256() {
   local target="$1"
@@ -774,9 +780,12 @@ else
 fi
 
 # T30: P461-02 unreadable source directory (chmod 000 after preflight) fails closed
-SHIM30="$TMP_ROOT/shim30"
-mkdir -p "$SHIM30"
-cat > "$SHIM30/python3" <<'EOF'
+if [[ "$(id -u)" -eq 0 ]]; then
+  skip "T30: Unreadable source subdirectory during enumeration" "running as root; chmod 000 does not restrict root, so this test cannot be exercised"
+else
+  SHIM30="$TMP_ROOT/shim30"
+  mkdir -p "$SHIM30"
+  cat > "$SHIM30/python3" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$1" == *"validate_package.py"* ]]; then
   "$REAL_PY" "$@"
@@ -786,14 +795,15 @@ if [[ "$1" == *"validate_package.py"* ]]; then
 fi
 exec "$REAL_PY" "$@"
 EOF
-chmod +x "$SHIM30/python3"
-T30="$TMP_ROOT/t30_chmod000"
-PATH="$SHIM30:$PATH" run_install --mode skills-only --target-dir "$T30"
-chmod 755 "$REPO_COPY/skills/windows-python-powershell-env"
-if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Source file enumeration failed"* && ! -e "$T30" ]]; then
-  pass "T30: Unreadable source subdirectory during enumeration fails closed"
-else
-  fail "T30: Unreadable source subdirectory during enumeration" "rc=$RUN_RC"
+  chmod +x "$SHIM30/python3"
+  T30="$TMP_ROOT/t30_chmod000"
+  PATH="$SHIM30:$PATH" run_install --mode skills-only --target-dir "$T30"
+  chmod 755 "$REPO_COPY/skills/windows-python-powershell-env"
+  if [[ $RUN_RC -ne 0 && "$RUN_OUT" == *"Source file enumeration failed"* && ! -e "$T30" ]]; then
+    pass "T30: Unreadable source subdirectory during enumeration fails closed"
+  else
+    fail "T30: Unreadable source subdirectory during enumeration" "rc=$RUN_RC"
+  fi
 fi
 
 # SH-PARTIAL-BACKUP: Partial backup cp failure cleans staging backup & preserves destination
@@ -1251,5 +1261,5 @@ else
 fi
 
 echo ""
-echo "POSIX_INSTALLER_TEST_SUMMARY: passed=$PASSED failed=$FAILED"
+echo "POSIX_INSTALLER_TEST_SUMMARY: passed=$PASSED failed=$FAILED skipped=$SKIPPED"
 [[ $FAILED -eq 0 ]]
